@@ -21,13 +21,12 @@ The full plan and provider details are in `docs/free-workers-plan.md`.
 
 ## 2. Current Status
 
-**What works:** Stages 1–3 complete (2026-12-05). `fw providers`, `fw status`, `ApiClient` with retry/backoff, `QuotaTracker` with SQLite usage.db and 90% safety margin. 21/21 tests pass.
-
-**Not yet built:**
-- `fw/` package (router, quota, health, API client, CLI runner)
-- `config/providers.toml`, `config/policy.toml`
-- `fw` CLI (`fw run`, `fw verify`, `fw status`, `fw report`)
-- State directory (`state/usage.db`, runs, patches, worktrees)
+**What works:** Stages 1–8 complete (2026-12-06). 99/99 tests pass.
+- `fw providers`, `fw status`, `fw run`, `fw review`, `fw apply`, `fw discard`, `fw verify`
+- `ApiClient` (httpx, retry/backoff), `QuotaTracker` (SQLite, 90% safety margin)
+- Router with secret scan, privacy gates, quota gates, `allow_scarce` for CLI providers
+- `cli_runner.py` for Copilot, Kiro, Grok, Codex (single-attempt, `stdin=DEVNULL`)
+- MCP server (`python -m fw.mcp_server`) with 5 tools: `fw_run`, `fw_status`, `fw_review`, `fw_apply`, `fw_discard`
 
 ---
 
@@ -128,14 +127,20 @@ fw run <request.json>
 
 ---
 
-## 8. Working Conventions
+## 8. Using Free Workers
 
-- Do not commit unless asked.
-- For small, single-file, checkable tasks (explain, summarise, review, docstrings, rename, ui_style, chart_style, format), use `fw run`.
-- Never delegate design, multi-file changes, security code, or anything sensitive (P0).
-- Run `fw status` first. If no free provider is available, do the task yourself.
-- Always `fw review` before `fw apply`. Run tests after applying.
+Use `fw_run` (MCP tool) or `fw run` (CLI) for small, single-file, checkable tasks: docstrings, type hints, renames, summaries, test drafts, format passes. Never delegate design, multi-file changes, security code, or anything sensitive (P0).
+
+**Workflow:**
+1. `fw_status` — check quota. If none left, do the task directly.
+2. `fw_run(task_json)` — delegate. Add `"allow_scarce": true` only if needed.
+3. `fw_review(run_id)` — always read the diff before applying.
+4. `fw_apply(run_id)` — apply only if the diff looks correct. Run tests after.
+5. `fw_discard(run_id)` — discard if the output is wrong.
+
+**Rules:**
 - If a worker fails twice, do the task yourself. Do not retry further.
 - Use scarce providers (Copilot, Kiro) at most once per session unless asked.
 - After applying, run `librarian index free-workers` to refresh the index.
-- Keep this file under 200 lines (Claude Code recommendation).
+- Keep a one-line note per delegated run: task, provider, accepted or discarded.
+- Do not commit unless asked.

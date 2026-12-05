@@ -1,6 +1,58 @@
 **Type: Plan**
 **Librarian type:** plan
-**Status:** Stage 5 — Complete 2026-12-06. Stage 6 (CLI agents) next.
+**Status:** Stages 1–8 complete 2026-12-06. 99/99 tests pass.
+
+---
+
+## Bring-up findings — 2026-12-06 (Stage 8)
+
+**`fw verify` added.**
+`fw/verify.py` sends a 10-token probe (`"Reply with the single word OK"`) to
+each enabled API provider. Skips disabled providers, those with missing API
+keys, and CLI providers (CLI verify not yet supported — deferred). Reports
+pass/fail with latency. `fw verify --scarce` flag reserved for future CLI
+provider testing. Exit 0 if all results are ok or skipped; exit 1 if any fail.
+Does not record against quota (health check, not a production call).
+
+---
+
+## Bring-up findings — 2026-12-06 (Stage 7)
+
+**mcp_server.py uses MCPServer from mcp v2.3.0.**
+mcp v2 renamed `FastMCP` to `MCPServer` (import path:
+`mcp.server.mcpserver.MCPServer`). The five tools are registered via
+`@mcp.tool(description=...)`. The module is runnable as
+`python -m fw.mcp_server` (stdio transport). Start with
+`python -m fw.mcp_server` and connect from Claude Code's MCP settings.
+
+**Librarian context call deferred.**
+The plan calls for an optional `fw/context.py` to call `librarian search`
+as a subprocess. Deferred: no task type currently uses it, and the router
+doesn't need it. Add when a task type genuinely benefits from context.
+
+---
+
+## Bring-up findings — 2026-12-06 (Stage 6)
+
+**cli_runner.py added.**
+`fw/cli_runner.py` holds `CliError`, `messages_to_prompt`, and `run_cli`.
+`runner.py` now branches on `cfg.get("kind") == "cli"`: CLI providers get a
+single attempt via `run_cli`; API providers keep the existing 2-attempt retry.
+
+**Command construction: subcommand separates before prompt_flag.**
+`config/providers.toml` gains `prompt_flag` on `github_copilot_cli`,
+`grok_cli`, and `codex_cli`. Grok's `-p` was removed from `subprocess_flags`.
+Codex keeps `subcommand = "exec"` and gains `prompt_flag = "-p"`. Construction:
+`[command, subcommand?, prompt_flag?, prompt] + subprocess_flags` (or prompt at
+end if no prompt_flag).
+
+**Working-directory isolation deferred.**
+CLI calls run in the caller's cwd. A per-task git worktree would be safer but
+adds complexity; deferred until a provider actually needs it.
+
+**`allow_scarce` gate in router.**
+CLI providers are now included by `pick_providers` only when the task has
+`allow_scarce: true`. Stage 4 tests continue to pass because none include it.
 
 ---
 

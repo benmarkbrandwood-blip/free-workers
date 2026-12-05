@@ -135,6 +135,27 @@ def cmd_apply(args: argparse.Namespace) -> None:
     print(f"applied {args.run_id} → {file_path}")
 
 
+def cmd_verify(args: argparse.Namespace) -> None:
+    from fw.verify import verify_providers
+
+    providers = _load_providers()
+    results = verify_providers(providers, include_scarce=getattr(args, "scarce", False))
+
+    col = "{:<24} {:<10} {:<10} {}"
+    print(col.format("PROVIDER", "STATUS", "LATENCY", "NOTE"))
+    print("-" * 76)
+
+    any_failed = False
+    for r in results:
+        latency = f"{r.latency_ms} ms" if r.latency_ms is not None else "--"
+        print(col.format(r.provider, r.status, latency, r.note))
+        if r.status == "failed":
+            any_failed = True
+
+    if any_failed:
+        sys.exit(1)
+
+
 def cmd_discard(args: argparse.Namespace) -> None:
     from fw.patches import discard_patch
 
@@ -175,6 +196,9 @@ def main() -> None:
     p_discard.add_argument("run_id", help="Run ID to discard")
     p_discard.add_argument("--state-dir", default=None, help="Override state directory")
 
+    p_verify = sub.add_parser("verify", help="Send a test prompt to each enabled provider")
+    p_verify.add_argument("--scarce", action="store_true", help="Include CLI providers")
+
     args = parser.parse_args()
 
     if args.command == "providers":
@@ -189,6 +213,8 @@ def main() -> None:
         cmd_apply(args)
     elif args.command == "discard":
         cmd_discard(args)
+    elif args.command == "verify":
+        cmd_verify(args)
     else:
         parser.print_help()
 
