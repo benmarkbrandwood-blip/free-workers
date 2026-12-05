@@ -1,0 +1,55 @@
+# policy.toml — sensitivity rules, path filters, validation allow-list
+# No secrets in this file.
+
+[defaults]
+# Privacy level for tasks that don't specify one.
+# P0 = local only. P1 = local + no-training providers. P2 = any enabled provider.
+sensitivity = "P0"
+
+[validation]
+# Commands permitted in a task's "validate" list.
+# Anything not matching one of these prefixes is refused before execution.
+allow_prefixes = [
+    "python -m py_compile",
+    "python -m pytest",
+    "pytest -q",
+    "pytest --tb=short",
+    "ruff check",
+    "ruff format --check",
+    "node --check",
+    "bash -n",
+]
+
+[paths]
+# Glob patterns for files that MAY be sent to external providers
+# (only relevant when task sensitivity is P1 or P2).
+# Empty list = nothing external by default; every file must be explicitly listed.
+external_allow = [
+    "*.md",
+    "*.rst",
+    "*.txt",
+    "*.py",
+    "*.js",
+    "*.ts",
+    "*.json",
+    "*.toml",
+    "*.yaml",
+    "*.yml",
+]
+
+# Files that are NEVER sent externally, regardless of task sensitivity.
+# These override external_allow.
+external_deny = [
+    ".env",
+    ".env.*",
+    "*.key",
+    "*.pem",
+    "*.p12",
+    "*.pfx",
+    "config/providers.toml",
+    "config/policy.toml",
+    "CLAUDE.md",
+    "state/**",
+    "**/__pycache__/**",
+    "**/.git/**",
+]

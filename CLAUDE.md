@@ -21,7 +21,7 @@ The full plan and provider details are in `docs/free-workers-plan.md`.
 
 ## 2. Current Status
 
-**What works:** Nothing built yet. Phase 1 not started.
+**What works:** Stage 1 complete (2026-12-05). `fw providers` lists all providers; key detection works when `.env` is sourced. 3/3 Stage 1 tests pass.
 
 **Not yet built:**
 - `fw/` package (router, quota, health, API client, CLI runner)

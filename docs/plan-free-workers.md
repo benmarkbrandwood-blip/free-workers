@@ -1,6 +1,6 @@
 **Type: Plan**
 **Librarian type:** plan
-**Status:** Stage 0 — Not started. Scaffolding in progress (providers.toml created 2026-12-05).
+**Status:** Stage 1 — Complete 2026-12-05. Stage 2 (API client) next.
 
 ---
 
@@ -647,4 +647,4 @@ section. Do not rewrite — supersede.)*
 
 | Date | Stage | Outcome | Notes |
 |---|---|---|---|
-| — | — | Not started | — |
+| 2026-12-05 | 1 — Scaffolding and config | **Passed** | `fw providers` lists all 10 providers; key env vars detected correctly when .env is sourced; missing config gives named error (not traceback). 3/3 tests pass. |
