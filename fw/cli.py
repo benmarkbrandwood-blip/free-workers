@@ -3,8 +3,10 @@
 from __future__ import annotations
 
 import argparse
+import json
 import os
 import sys
+from pathlib import Path
 
 from fw.config import load_providers
 from fw.quota import QuotaTracker
@@ -70,6 +72,83 @@ def cmd_status(args: argparse.Namespace) -> None:
         print(col.format(s.provider, day_used, day_cap, min_used, min_cap))
 
 
+def cmd_run(args: argparse.Namespace) -> None:
+    from fw.runner import run_task
+
+    task_path = Path(args.task_file)
+    if not task_path.exists():
+        print(f"fw: task file not found: {task_path}", file=sys.stderr)
+        sys.exit(1)
+
+    task = json.loads(task_path.read_text())
+    providers = _load_providers()
+    tracker = QuotaTracker()
+    state_dir = Path(args.state_dir) if args.state_dir else None
+
+    result = run_task(task, providers, tracker, state_dir=state_dir)
+
+    if result.status == "ok":
+        print(f"ok  run_id={result.run_id}  provider={result.provider}")
+        if result.patch_path:
+            print(f"    patch: {result.patch_path}")
+    elif result.status == "refused":
+        print(f"refused: {result.error}", file=sys.stderr)
+        sys.exit(2)
+    else:
+        print(f"failed [{result.status}]: {result.error}", file=sys.stderr)
+        sys.exit(1)
+
+
+def cmd_review(args: argparse.Namespace) -> None:
+    from fw.patches import load_patch
+
+    state_dir = Path(args.state_dir) if args.state_dir else None
+    try:
+        diff = load_patch(args.run_id, state_dir)
+        print(diff, end="")
+    except FileNotFoundError:
+        print(f"fw: no patch found for run {args.run_id!r}", file=sys.stderr)
+        sys.exit(1)
+
+
+def cmd_apply(args: argparse.Namespace) -> None:
+    from fw.patches import apply_patch
+    from fw.runner import load_run
+
+    state_dir = Path(args.state_dir) if args.state_dir else None
+    try:
+        run = load_run(args.run_id, state_dir)
+    except FileNotFoundError:
+        print(f"fw: run record not found: {args.run_id}", file=sys.stderr)
+        sys.exit(1)
+
+    if run["status"] != "ok":
+        print(f"fw: run {args.run_id} has status {run['status']!r}, cannot apply", file=sys.stderr)
+        sys.exit(1)
+
+    if not run["files"]:
+        print(f"fw: run {args.run_id} has no files", file=sys.stderr)
+        sys.exit(1)
+
+    file_path = Path(run["files"][0])
+    apply_patch(args.run_id, file_path, state_dir)
+    print(f"applied {args.run_id} → {file_path}")
+
+
+def cmd_discard(args: argparse.Namespace) -> None:
+    from fw.patches import discard_patch
+
+    state_dir = Path(args.state_dir) if args.state_dir else None
+    discard_patch(args.run_id, state_dir)
+
+    run_dir = (state_dir or Path.cwd() / "state") / "runs"
+    run_file = run_dir / f"{args.run_id}.json"
+    if run_file.exists():
+        run_file.unlink()
+
+    print(f"discarded {args.run_id}")
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(
         prog="fw",
@@ -80,12 +159,36 @@ def main() -> None:
     sub.add_parser("providers", help="List configured providers and key status")
     sub.add_parser("status", help="Show quota remaining per provider")
 
+    p_run = sub.add_parser("run", help="Run a task from a JSON file")
+    p_run.add_argument("task_file", help="Path to task JSON file")
+    p_run.add_argument("--state-dir", default=None, help="Override state directory")
+
+    p_review = sub.add_parser("review", help="Print the diff for a completed run")
+    p_review.add_argument("run_id", help="Run ID (from fw run output)")
+    p_review.add_argument("--state-dir", default=None, help="Override state directory")
+
+    p_apply = sub.add_parser("apply", help="Apply a patch to its source file")
+    p_apply.add_argument("run_id", help="Run ID to apply")
+    p_apply.add_argument("--state-dir", default=None, help="Override state directory")
+
+    p_discard = sub.add_parser("discard", help="Discard a patch and its run record")
+    p_discard.add_argument("run_id", help="Run ID to discard")
+    p_discard.add_argument("--state-dir", default=None, help="Override state directory")
+
     args = parser.parse_args()
 
     if args.command == "providers":
         cmd_providers(args)
     elif args.command == "status":
         cmd_status(args)
+    elif args.command == "run":
+        cmd_run(args)
+    elif args.command == "review":
+        cmd_review(args)
+    elif args.command == "apply":
+        cmd_apply(args)
+    elif args.command == "discard":
+        cmd_discard(args)
     else:
         parser.print_help()
 

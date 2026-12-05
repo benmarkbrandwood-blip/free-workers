@@ -35,10 +35,31 @@ Each CLI provider has a `subprocess_flags` list in providers.toml that the
 runner prepends to the prompt. `stdin` is always set to `DEVNULL` to prevent
 the process from hanging on input.
 
-The router (`fw/router.py`) chooses which provider to use based on task
-sensitivity, quota remaining, and the task's `prefer` list. It never sends
-a task to a provider whose `max_privacy` level is stricter than the task's
-`sensitivity`. It stops at 90 % of each daily limit.
+**Request pipeline** — every task goes through these steps in order before any
+network call is made:
+
+1. **Secret scan** (`fw/secrets_scan.py`) — the full task text (instructions,
+   file paths, notes) is scanned against 9 compiled regex patterns sourced from
+   gitleaks and detect-secrets. If any pattern matches, `SecretDetectedError` is
+   raised immediately. The error message names the rule (e.g. `generic_prefixed_key`)
+   but never the matched value. See `docs/Pre-send Secret Scan Regex Patterns.md`
+   for the full pattern set and their sources.
+
+2. **Router** (`fw/router.py`) — `pick_providers(task, providers, tracker)` builds
+   an ordered candidate list by applying four filters in sequence:
+   - Skip disabled providers.
+   - Skip CLI providers (they go through `cli_runner.py`, not the API path).
+   - **Privacy gate:** if `sensitivity` is anything other than `"normal"` (i.e.
+     `"private"`, `"sensitive"`, or `"P0"`) only `local_ollama` is allowed.
+   - **Quota gate:** providers at or above 90 % of their daily/minute limit are
+     skipped (`QuotaTracker.can_proceed()`).
+   - Remaining candidates are sorted by the task's `prefer` list, then by config
+     order.
+
+3. **API call** (`fw/api_client.py`) or **CLI call** (`fw/cli_runner.py`) — the
+   first provider in the list is tried. On 429 or 5xx the client retries with
+   backoff. On 401/403 it raises `AuthError` and the provider is skipped for
+   the rest of the session.
 
 ---
 

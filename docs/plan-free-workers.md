@@ -1,6 +1,18 @@
 **Type: Plan**
 **Librarian type:** plan
-**Status:** Stage 4 — Complete 2026-12-05. Stage 5 (tasks, validation, patches) next.
+**Status:** Stage 5 — Complete 2026-12-06. Stage 6 (CLI agents) next.
+
+---
+
+## Bring-up findings — 2026-12-06 (Stage 5)
+
+**runner.py added (not in original architecture).**
+The original architecture listed `tasks.py`, `patches.py`, `validate.py`, and
+`cli.py` with no orchestration module. In practice, the orchestration logic
+(route → call API → retry with feedback → validate → patch) is too large to
+live in `cli.py` without making it unreadable. `fw/runner.py` was added to hold
+`RunResult`, `run_task()`, and helpers. `cli.py` delegates to it via import.
+This is a deviation from the plan's architecture table but not from its intent.
 
 ---
 

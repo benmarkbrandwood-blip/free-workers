@@ -11,7 +11,7 @@
 | plan-free-workers.md | plan | (always) |
 | project-guide.md | reference | (always) |
 | staged_implementation.md | skill | (always) |
-| providers-reference.md | reference | config/providers.toml, fw/api_client.py, fw/cli_runner.py |
+| providers-reference.md | reference | config/providers.toml, fw/api_client.py, fw/router.py, fw/secrets_scan.py, fw/cli_runner.py |
 | Copilot CLI from Python  Findings for Stage 6.md | reference | fw/cli_runner.py |
 | Free-tier Provider Verification (Groq, Cerebras, OpenRouter, Mistral, Gemini).md | reference | config/providers.toml |
 | New Free-Tier Providers 2026.md | reference | config/providers.toml |

@@ -1,0 +1,221 @@
+"""
+Task orchestration: pick provider → call API → validate → store patch.
+
+Not in the original architecture plan (runner.py was not listed). Added here
+to keep orchestration logic out of cli.py and tasks.py. See bring-up findings
+in docs/plan-free-workers.md.
+"""
+
+from __future__ import annotations
+
+import json
+import logging
+import tempfile
+from dataclasses import asdict, dataclass
+from datetime import datetime, timezone
+from pathlib import Path
+
+from fw.api_client import ApiClient, FwError
+from fw.patches import make_patch
+from fw.quota import QuotaTracker
+from fw.router import SecretDetectedError, pick_providers
+from fw.tasks import build_messages, extract_code
+from fw.validate import validate_commands
+
+log = logging.getLogger("fw.runner")
+
+
+@dataclass
+class RunResult:
+    run_id: str
+    provider: str | None
+    status: str           # ok | failed | refused | no_providers
+    files: list
+    patch_path: str | None
+    validation_passed: bool
+    validation_output: str
+    tokens_in: int
+    tokens_out: int
+    error: str
+
+
+def run_task(
+    task: dict,
+    providers: dict,
+    tracker: QuotaTracker,
+    state_dir: Path | None = None,
+) -> RunResult:
+    """
+    Orchestrate one task: route → call API → validate → patch.
+    Never modifies source files. Returns a RunResult with status ok/failed/refused.
+    """
+    if state_dir is None:
+        state_dir = Path.cwd() / "state"
+
+    run_id = (
+        datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S")
+        + "_" + task.get("task", "task")
+    )
+    files = task.get("files", [])
+
+    try:
+        candidates = pick_providers(task, providers, tracker)
+    except SecretDetectedError as e:
+        return _done(RunResult(
+            run_id=run_id, provider=None, status="refused",
+            files=files, patch_path=None,
+            validation_passed=False, validation_output="",
+            tokens_in=0, tokens_out=0, error=str(e),
+        ), state_dir)
+
+    if not candidates:
+        return _done(RunResult(
+            run_id=run_id, provider=None, status="no_providers",
+            files=files, patch_path=None,
+            validation_passed=False, validation_output="",
+            tokens_in=0, tokens_out=0, error="no eligible providers",
+        ), state_dir)
+
+    file_path: Path | None = Path(files[0]) if files else None
+    original_content = file_path.read_text() if file_path and file_path.exists() else ""
+    allow_prefixes = _load_allow_prefixes()
+
+    last_error = ""
+
+    for provider_name in candidates:
+        cfg = providers[provider_name]
+        if cfg.get("kind") == "cli":
+            continue
+
+        client = ApiClient(cfg)
+        last_response_text: str | None = None
+
+        for attempt in range(2):
+            messages = build_messages(task, original_content)
+            if attempt > 0 and last_response_text:
+                messages.append({"role": "assistant", "content": last_response_text})
+                messages.append({
+                    "role": "user",
+                    "content": (
+                        f"The previous output failed validation: {last_error}\n"
+                        "Please fix it and output only a fenced code block."
+                    ),
+                })
+
+            try:
+                chat_result = client.chat(
+                    messages, max_tokens=task.get("max_tokens", 2000)
+                )
+            except FwError as e:
+                last_error = str(e)
+                log.warning("%s attempt %d: %s", provider_name, attempt + 1, e)
+                break
+
+            tracker.record(provider_name, chat_result.tokens_in, chat_result.tokens_out)
+            last_response_text = chat_result.text
+
+            patched = extract_code(chat_result.text)
+            if patched is None:
+                last_error = "no code block in response"
+                log.warning("%s attempt %d: %s", provider_name, attempt + 1, last_error)
+                continue
+
+            passed, val_out = _validate(task, file_path, patched, allow_prefixes)
+            if not passed:
+                last_error = val_out.strip()
+                log.warning("%s attempt %d: validation failed", provider_name, attempt + 1)
+                continue
+
+            patch_path = None
+            if file_path:
+                patch_path = make_patch(
+                    run_id, file_path, original_content, patched, state_dir
+                )
+
+            return _done(RunResult(
+                run_id=run_id, provider=provider_name, status="ok",
+                files=files, patch_path=str(patch_path) if patch_path else None,
+                validation_passed=True, validation_output=val_out,
+                tokens_in=chat_result.tokens_in, tokens_out=chat_result.tokens_out,
+                error="",
+            ), state_dir)
+
+    return _done(RunResult(
+        run_id=run_id, provider=None, status="failed",
+        files=files, patch_path=None,
+        validation_passed=False, validation_output="",
+        tokens_in=0, tokens_out=0, error=last_error,
+    ), state_dir)
+
+
+def load_run(run_id: str, state_dir: Path | None = None) -> dict:
+    if state_dir is None:
+        state_dir = Path.cwd() / "state"
+    return json.loads((state_dir / "runs" / f"{run_id}.json").read_text())
+
+
+# ---------------------------------------------------------------------------
+# Internal helpers
+# ---------------------------------------------------------------------------
+
+def _done(result: RunResult, state_dir: Path) -> RunResult:
+    runs_dir = state_dir / "runs"
+    runs_dir.mkdir(parents=True, exist_ok=True)
+    (runs_dir / f"{result.run_id}.json").write_text(
+        json.dumps(asdict(result), indent=2)
+    )
+    return result
+
+
+def _validate(
+    task: dict,
+    file_path: Path | None,
+    patched: str,
+    allow_prefixes: list[str],
+) -> tuple[bool, str]:
+    cmds = task.get("validate", [])
+    if not cmds:
+        return True, ""
+
+    suffix = file_path.suffix if file_path else ".txt"
+    with tempfile.NamedTemporaryFile(suffix=suffix, mode="w", delete=False) as f:
+        f.write(patched)
+        tmp = Path(f.name)
+
+    try:
+        rewritten = [
+            _rewrite_cmd(cmd, file_path, tmp) if file_path else cmd
+            for cmd in cmds
+        ]
+        return validate_commands(rewritten, allow_prefixes)
+    finally:
+        tmp.unlink(missing_ok=True)
+
+
+def _rewrite_cmd(cmd: str, original: Path, tmp: Path) -> str:
+    """Replace the original file reference in cmd with the temp file path."""
+    tmp_str = str(tmp)
+    abs_orig = str(original.resolve())
+
+    if abs_orig in cmd:
+        return cmd.replace(abs_orig, tmp_str)
+
+    try:
+        rel_orig = str(original.resolve().relative_to(Path.cwd().resolve()))
+        if rel_orig in cmd:
+            return cmd.replace(rel_orig, tmp_str)
+    except ValueError:
+        pass
+
+    if original.name in cmd:
+        return cmd.replace(original.name, tmp_str)
+
+    return cmd
+
+
+def _load_allow_prefixes() -> list[str]:
+    try:
+        from fw.config import load_policy
+        return load_policy().get("validation", {}).get("allow_prefixes", [])
+    except Exception:
+        return []
