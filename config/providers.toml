@@ -1,0 +1,167 @@
+# providers.toml — Free Workers provider table
+# No secrets in this file. API keys live in .env only.
+# Last verified: 2026-12-05 (see docs/ research docs for sources).
+#
+# Privacy levels:
+#   P0 = sensitive (local only)
+#   P1 = private/hobby (local + no-training providers with opt-out confirmed)
+#   P2 = public content only (any usable enabled provider)
+# Default for unlabelled tasks: P0.
+#
+# Fields:
+#   kind           = "api" | "cli"
+#   billing        = "none" (required; router refuses anything else)
+#   enabled        = true | false
+#   trains_on_data = true | false | "unclear"
+#   max_privacy    = "P0" | "P1" | "P2"
+#   status         = "verified" | "unverified" (check before trusting limits)
+
+# ---------------------------------------------------------------------------
+# Local
+# ---------------------------------------------------------------------------
+
+[providers.local_ollama]
+kind            = "api"
+base_url        = "http://localhost:11434/v1"
+model           = "llama3.1:8b"
+model_fast      = "qwen3:4b-instruct"
+api_key_env     = ""                   # no key needed
+billing         = "none"
+enabled         = true
+trains_on_data  = false
+max_privacy     = "P0"
+status          = "verified"
+rpm             = 0                    # unlimited; throttle only by GPU load
+rpd             = 0
+note            = "Take ~/.cache/llm-gpu.lock before calling. Librarian indexing has priority."
+
+# ---------------------------------------------------------------------------
+# Free-tier APIs (verified 2026-12-05)
+# ---------------------------------------------------------------------------
+
+[providers.groq]
+kind            = "api"
+base_url        = "https://api.groq.com/openai/v1"
+models          = ["openai/gpt-oss-120b", "openai/gpt-oss-20b", "qwen/qwen3.8-27b"]
+model           = "openai/gpt-oss-120b"
+api_key_env     = "GROQ_API_KEY"
+billing         = "none"
+enabled         = true
+trains_on_data  = false                # Services Agreement s4.2 — explicit
+max_privacy     = "P1"
+status          = "verified"
+rpm             = 30
+rpd             = 1000
+tpm             = 8000
+tpd             = 200000
+note            = "Docs prose conflicts with tab labels; confirm limits on console Limits page and x-ratelimit-* headers. No card required for Free tier."
+
+[providers.openrouter_free]
+kind            = "api"
+base_url        = "https://openrouter.ai/api/v1"
+model_suffix    = ":free"
+model           = "meta-llama/llama-3.1-8b-instruct:free"
+api_key_env     = "OPENROUTER_API_KEY"
+billing         = "none"
+enabled         = true
+trains_on_data  = "unclear"            # per-provider; keep free-model training toggle OFF
+max_privacy     = "P1"                 # only valid with training toggle off
+status          = "verified"
+rpm             = 20
+rpd             = 50
+count_failed_requests = true           # unverified; assume failed requests count toward 50
+note            = "Turn off free-model training toggle and prompt logging in account settings before use. Some :free models may have no allowed provider — treat that as 'unavailable', not an error to retry."
+
+# ---------------------------------------------------------------------------
+# Free-tier APIs (unverified — check before enabling)
+# ---------------------------------------------------------------------------
+
+[providers.gemini_free]
+kind            = "api"
+base_url        = "https://generativelanguage.googleapis.com/v1beta/openai/"
+model           = "gemini-3.5-flash-lite"
+api_key_env     = "GEMINI_API_KEY"
+billing         = "none"
+enabled         = false                # RPD not published; read from AI Studio first
+trains_on_data  = true                 # plus human review; no AU exemption
+max_privacy     = "P2"                 # public content only
+status          = "unverified"
+rpd             = 0                    # set from AI Studio before enabling
+quota_reset     = "00:00 America/Los_Angeles"
+note            = "Free tier trains on data and permits human review. Australia gets no exemption. Terms say 'professional or business purposes, not for consumer use'. No medical use. Set rpd from AI Studio before enabling."
+
+[providers.cloudflare]
+kind            = "api"
+base_url        = "https://api.cloudflare.com/client/v4/accounts/${CLOUDFLARE_ACCOUNT_ID}/ai/v1"
+model           = "@cf/meta/llama-3.1-8b-instruct"
+api_key_env     = "CLOUDFLARE_API_KEY"
+account_id_env  = "CLOUDFLARE_ACCOUNT_ID"
+billing         = "none"
+enabled         = false                # verify card-free signup and per-model free status first
+trains_on_data  = false                # Cloudflare data usage policy, explicit
+max_privacy     = "P1"
+status          = "unverified"
+limit           = "10000 neurons/day"
+rpm             = 300
+note            = "Some models require the Paid plan (changelog 28 Jul 2026). Confirm card-free signup before enabling. No explicit automation clause found — implied by being an API product."
+
+[providers.sambanova]
+kind            = "api"
+base_url        = "https://api.sambanova.ai/v1"    # confirm in console
+model           = "openai/gpt-oss-120b"
+api_key_env     = "SAMBANOVA_API_KEY"
+billing         = "none"               # never link a payment method
+enabled         = false
+trains_on_data  = "unclear"
+max_privacy     = "P2"
+status          = "unverified"
+rpd             = 20
+tpd             = 200000
+note            = "Only 20 req/day. Confirm base URL from API keys page. Website ToS bans bots on the Site only; API automation neither allowed nor forbidden in writing."
+
+# ---------------------------------------------------------------------------
+# CLI agents
+# ---------------------------------------------------------------------------
+
+[providers.github_copilot_cli]
+kind            = "cli"
+command         = "copilot"
+binary_path     = "/usr/bin/copilot"   # v1.0.121, confirmed installed 2026-12-05
+api_key_env     = "COPILOT_GITHUB_TOKEN"
+billing         = "none"
+enabled         = true
+trains_on_data  = true                 # unless opted out in GitHub settings
+max_privacy     = "P1"                 # only after opting out of training in GitHub settings
+status          = "unverified"         # quota unknown: now AI credits, no published Free amount
+rpd             = 5                    # conservative cap; raise after measuring credit meter
+note            = "Old gh-copilot extension is dead (Oct 2025). Use standalone binary only. '50 premium requests/month' is outdated — now AI credits (since 1 Jun 2026); no published figure for Free. Measure usage in GitHub Copilot settings. Use -p/-s/--no-ask-user/--no-auto-update. No --yes flag; tool approvals default to denied. stdin=DEVNULL in subprocess. Opt out of training at github.com/settings/copilot."
+subprocess_flags = ["-s", "--no-ask-user", "--no-auto-update"]
+allow_scarce    = true                 # require allow_scarce: true in task request
+
+[providers.codex_cli]
+kind            = "cli"
+command         = "codex"
+binary_path     = "/home/benbrandwood/.local/bin/codex"   # v0.174.0, confirmed 2026-12-05
+subcommand      = "exec"               # non-interactive mode: codex exec -p "..."
+api_key_env     = "OPENAI_API_KEY"     # or CODEX_OPENAI_API_KEY; confirm with `codex doctor`
+billing         = "none"
+enabled         = false                # confirm free tier / API key before enabling
+trains_on_data  = "unclear"
+max_privacy     = "P2"
+status          = "unverified"
+rpd             = 0                    # quota unknown; set after confirming free allowance
+note            = "OpenAI Codex CLI. Non-interactive via `codex exec`. Run `codex doctor` to confirm auth and config. Verify whether a free OpenAI tier applies or if a paid key is required. Set max_privacy based on OpenAI data policy for the account type."
+allow_scarce    = true
+
+# ---------------------------------------------------------------------------
+# Paid / dropped
+# ---------------------------------------------------------------------------
+
+# perplexity: paid API (sonar, sonar-deep-research). Not a free-workers provider.
+#   Use manually via the web UI for research queries (see docs/plan-free-workers.md §Research queries).
+
+# cerebras: DROPPED 2026-12-05. No free tier. $5 trial requires payment method.
+#   Source: docs/Free-tier Provider Verification... .md
+
+# mistral: DROPPED 2026-12-05. Free mode has no API usage (402/2314, 429/1300).
+#   Source: docs/Free-tier Provider Verification... .md

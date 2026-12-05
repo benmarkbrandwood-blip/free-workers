@@ -1,6 +1,60 @@
 **Type: Plan**
 **Librarian type:** plan
-**Status:** Stage 0 — Not started. First action: §Before starting.
+**Status:** Stage 0 — Not started. Scaffolding in progress (providers.toml created 2026-12-05).
+
+---
+
+## Bring-up findings — 2026-12-05 (supersedes conflicting details below)
+
+Perplexity deep-research run + system check on 2026-12-05. Where these findings
+conflict with the original plan sections, the findings below are correct.
+
+**CLI agents: Stage 6 is unblocked.**
+The `gh-copilot` extension is dead (archived Oct 2025). The standalone `copilot`
+binary is the correct target — and it is already installed at `/usr/bin/copilot`
+v1.0.121. No `gh` upgrade is required. The original "Deferred constraint —
+Copilot CLI" in §Feasibility is superseded.
+Programmatic mode: `-p PROMPT -s --no-ask-user --no-auto-update`. No `--yes`
+flag exists; unapproved tool requests are denied by default, so answer-mode
+prompts (no shell/write tools) need no approval flags.
+
+**Copilot quota: "50 premium requests/month" is out of date.**
+GitHub moved to AI credits billing on 1 June 2026. The Free-tier credit
+allowance is not published. Measure it. Conservative cap set to 5 req/day in
+`providers.toml` until the credit meter has been observed.
+
+**Codex CLI installed: add as a second CLI agent.**
+OpenAI Codex CLI v0.174.0 is at `/home/benbrandwood/.local/bin/codex`. It has
+a `codex exec` non-interactive mode. API key requirements and free-tier status
+are unverified — run `codex doctor` before enabling. Added to `providers.toml`
+as `enabled = false`.
+
+**Cerebras and Mistral: dropped.**
+Cerebras no longer has a free tier (requires payment method for $5 trial).
+Mistral's Free mode has no API usage (HTTP 402/2314). Both removed from
+`providers.toml`. The original providers table below is therefore out of date.
+
+**Groq: verified.** 1,000 req/day, 200K tokens/day, 30 RPM, 8K TPM. No
+training (Services Agreement s4.2). The plan's "~1,000 req/day" estimate was
+correct. Added to `providers.toml` with verified status.
+
+**OpenRouter: verified.** 50 req/day, 20 RPM. Training status per-provider;
+keep the free-model training toggle OFF. Added to `providers.toml`.
+
+**Gemini: unverified.** Free tier exists but daily limits are per-project and
+only visible in AI Studio, not published. Training=yes, human review=yes,
+Australia not exempt. Added to `providers.toml` as `enabled = false`.
+
+**New provider: Cloudflare Workers AI.** No training (explicit policy), 10K
+neurons/day, 300 RPM. Added to `providers.toml` as `enabled = false` pending
+card-free signup confirmation.
+
+**Secret scan patterns: ready.**
+Patterns sourced from gitleaks and detect-secrets; see
+`docs/Pre-send Secret Scan Regex Patterns.md`. Implement in `fw/secrets_scan.py`
+during Stage 4.
+
+---
 
 # Plan: Free Workers
 

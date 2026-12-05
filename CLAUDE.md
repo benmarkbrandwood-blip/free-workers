@@ -118,10 +118,12 @@ fw run <request.json>
 
 | Issue | Symptom | Status |
 |---|---|---|
-| Copilot CLI not installed | `copilot` not found | Install: `npm install -g @github/copilot` (Node 22+) |
-| Codex CLI not installed | `codex` not found | Install: `npm install -g @openai/codex` |
-| Antigravity CLI not installed | `agy` not found | Install per Google's instructions |
 | API keys not set | Auth errors on first `fw verify` | Add to `.env`: `GROQ_API_KEY`, `OPENROUTER_API_KEY` |
+| Codex free tier unverified | Unknown quota | Run `codex doctor`; confirm free-tier status before enabling in providers.toml |
+| Copilot Free quota unknown | Credit meter only visible in GitHub settings | Set conservative `rpd = 5` in providers.toml; raise after observing credit meter |
+| Cloudflare/Gemini/SambaNova disabled | `enabled = false` in providers.toml | Verify card-free signup and per-model limits before enabling each |
+| Antigravity (`agy`) | `agy` not found | Not confirmed installed; identify the correct package/source before adding as provider |
+| Kiro | `kiro` not found as CLI | Installed as IDE only; no CLI interface found — cannot call from subprocess |
 
 ---
 
