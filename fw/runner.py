@@ -84,9 +84,43 @@ def run_task(
 
     for provider_name in candidates:
         cfg = providers[provider_name]
-        if cfg.get("kind") == "cli":
-            continue
 
+        if cfg.get("kind") == "cli":
+            # CLI path: single attempt, no retry.
+            from fw.cli_runner import CliError, run_cli
+            messages = build_messages(task, original_content)
+            try:
+                chat_result = run_cli(messages, cfg)
+            except CliError as e:
+                last_error = str(e)
+                log.warning("%s: %s", provider_name, e)
+                continue
+
+            tracker.record(provider_name, chat_result.tokens_in, chat_result.tokens_out)
+            patched = extract_code(chat_result.text)
+            if patched is None:
+                last_error = "no code block in response"
+                log.warning("%s: %s", provider_name, last_error)
+                continue
+
+            passed, val_out = _validate(task, file_path, patched, allow_prefixes)
+            if not passed:
+                last_error = val_out.strip()
+                log.warning("%s: validation failed", provider_name)
+                continue
+
+            patch_path = None
+            if file_path:
+                patch_path = make_patch(run_id, file_path, original_content, patched, state_dir)
+
+            return _done(RunResult(
+                run_id=run_id, provider=provider_name, status="ok",
+                files=files, patch_path=str(patch_path) if patch_path else None,
+                validation_passed=True, validation_output=val_out,
+                tokens_in=0, tokens_out=0, error="",
+            ), state_dir)
+
+        # API path: up to 2 attempts with feedback on failure.
         client = ApiClient(cfg)
         last_response_text: str | None = None
 

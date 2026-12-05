@@ -135,6 +135,7 @@ max_privacy     = "P1"                 # only after opting out of training in Gi
 status          = "unverified"         # quota unknown: now AI credits, no published Free amount
 rpd             = 5                    # conservative cap; raise after measuring credit meter
 note            = "Old gh-copilot extension is dead (Oct 2025). Use standalone binary only. '50 premium requests/month' is outdated — now AI credits (since 1 Jun 2026); no published figure for Free. Measure usage in GitHub Copilot settings. Use -p/-s/--no-ask-user/--no-auto-update. No --yes flag; tool approvals default to denied. stdin=DEVNULL in subprocess. Opt out of training at github.com/settings/copilot."
+prompt_flag     = "-p"
 subprocess_flags = ["-s", "--no-ask-user", "--no-auto-update"]
 allow_scarce    = true                 # require allow_scarce: true in task request
 
@@ -143,6 +144,7 @@ kind            = "cli"
 command         = "codex"
 binary_path     = "/home/benbrandwood/.local/bin/codex"   # v0.174.0, confirmed 2026-12-05
 subcommand      = "exec"               # non-interactive mode: codex exec -p "..."
+prompt_flag     = "-p"
 api_key_env     = "OPENAI_API_KEY"
 billing         = "none"
 enabled         = false                # run `codex doctor` to confirm free tier before enabling
@@ -178,7 +180,8 @@ max_privacy     = "P2"
 status          = "unverified"
 rpd             = 0                    # free quota unknown; check xAI account
 note            = "xAI Grok Build CLI, Grok 4.7 model. Single-turn non-interactive: `grok -p PROMPT --output-format plain`. Supports --allow/--deny tool flags, --permission-mode. Free tier quota and training policy not yet verified. Check xAI console for allowance before enabling."
-subprocess_flags = ["-p", "--output-format", "plain"]
+prompt_flag     = "-p"
+subprocess_flags = ["--output-format", "plain"]
 allow_scarce    = true
 
 # ---------------------------------------------------------------------------
