@@ -21,7 +21,7 @@ The full plan and provider details are in `docs/free-workers-plan.md`.
 
 ## 2. Current Status
 
-**What works:** Stage 1 complete (2026-12-05). `fw providers` lists all providers; key detection works when `.env` is sourced. 3/3 Stage 1 tests pass.
+**What works:** Stages 1–2 complete (2026-12-05). `fw providers` works; `ApiClient` sends chat-completion requests to any OpenAI-compatible endpoint with retry/backoff and named error messages. 10/10 tests pass.
 
 **Not yet built:**
 - `fw/` package (router, quota, health, API client, CLI runner)

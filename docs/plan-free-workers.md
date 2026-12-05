@@ -1,6 +1,6 @@
 **Type: Plan**
 **Librarian type:** plan
-**Status:** Stage 1 — Complete 2026-12-05. Stage 2 (API client) next.
+**Status:** Stage 2 — Complete 2026-12-05. Stage 3 (quota tracking) next.
 
 ---
 
@@ -648,3 +648,4 @@ section. Do not rewrite — supersede.)*
 | Date | Stage | Outcome | Notes |
 |---|---|---|---|
 | 2026-12-05 | 1 — Scaffolding and config | **Passed** | `fw providers` lists all 10 providers; key env vars detected correctly when .env is sourced; missing config gives named error (not traceback). 3/3 tests pass. |
+| 2026-12-05 | 2 — API client | **Passed** | Ollama replied "OK" in 11.5 s (under 30 s limit); bad port gives named connection error; bad model name gives ModelError naming the model. 10/10 tests pass (7 unit, 3 integration). |

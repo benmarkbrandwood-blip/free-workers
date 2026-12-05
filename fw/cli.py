@@ -5,32 +5,16 @@ from __future__ import annotations
 import argparse
 import os
 import sys
-from pathlib import Path
 
-try:
-    import tomllib
-except ModuleNotFoundError:
-    try:
-        import tomli as tomllib  # type: ignore[no-redef]
-    except ModuleNotFoundError:
-        sys.exit("fw: tomli is not installed. Run: pip install tomli")
-
-
-def _providers_file() -> Path:
-    return Path.cwd() / "config" / "providers.toml"
+from fw.config import load_providers
 
 
 def _load_providers() -> dict:
-    p = _providers_file()
-    if not p.exists():
-        sys.exit(f"fw: config not found: {p}\nRun from the free-workers project directory.")
-    with p.open("rb") as f:
-        return tomllib.load(f)
+    return load_providers()
 
 
 def cmd_providers(args: argparse.Namespace) -> None:
-    data = _load_providers()
-    providers = data.get("providers", {})
+    providers = _load_providers()
     if not providers:
         print("No providers configured.")
         return
