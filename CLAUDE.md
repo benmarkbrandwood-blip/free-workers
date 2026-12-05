@@ -21,7 +21,7 @@ The full plan and provider details are in `docs/free-workers-plan.md`.
 
 ## 2. Current Status
 
-**What works:** Stages 1–2 complete (2026-12-05). `fw providers` works; `ApiClient` sends chat-completion requests to any OpenAI-compatible endpoint with retry/backoff and named error messages. 10/10 tests pass.
+**What works:** Stages 1–3 complete (2026-12-05). `fw providers`, `fw status`, `ApiClient` with retry/backoff, `QuotaTracker` with SQLite usage.db and 90% safety margin. 21/21 tests pass.
 
 **Not yet built:**
 - `fw/` package (router, quota, health, API client, CLI runner)

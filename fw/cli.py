@@ -7,6 +7,7 @@ import os
 import sys
 
 from fw.config import load_providers
+from fw.quota import QuotaTracker
 
 
 def _load_providers() -> dict:
@@ -49,7 +50,24 @@ def cmd_providers(args: argparse.Namespace) -> None:
 
 
 def cmd_status(args: argparse.Namespace) -> None:
-    print("fw status: not yet implemented (Stage 3)")
+    providers = _load_providers()
+    tracker = QuotaTracker()
+    statuses = tracker.status(providers)
+
+    if not statuses:
+        print("No enabled providers.")
+        return
+
+    col = "{:<24} {:<14} {:<14} {:<14} {}"
+    print(col.format("PROVIDER", "USED TODAY", "DAILY CAP", "USED/MIN", "MIN CAP"))
+    print("-" * 76)
+
+    for s in statuses:
+        day_used = str(s.used_today)
+        day_cap = str(s.effective_day) if s.limit_day else "unlimited"
+        min_used = str(s.used_minute)
+        min_cap = str(s.effective_minute) if s.limit_minute else "--"
+        print(col.format(s.provider, day_used, day_cap, min_used, min_cap))
 
 
 def main() -> None:

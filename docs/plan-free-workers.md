@@ -1,6 +1,6 @@
 **Type: Plan**
 **Librarian type:** plan
-**Status:** Stage 2 — Complete 2026-12-05. Stage 3 (quota tracking) next.
+**Status:** Stage 3 — Complete 2026-12-05. Stage 4 (router and policy) next.
 
 ---
 
@@ -649,3 +649,4 @@ section. Do not rewrite — supersede.)*
 |---|---|---|---|
 | 2026-12-05 | 1 — Scaffolding and config | **Passed** | `fw providers` lists all 10 providers; key env vars detected correctly when .env is sourced; missing config gives named error (not traceback). 3/3 tests pass. |
 | 2026-12-05 | 2 — API client | **Passed** | Ollama replied "OK" in 11.5 s (under 30 s limit); bad port gives named connection error; bad model name gives ModelError naming the model. 10/10 tests pass (7 unit, 3 integration). |
+| 2026-12-05 | 3 — Quota tracking | **Passed** | SQLite usage.db records per-provider requests; 90% safety margin enforced for RPD and RPM; can_proceed() returns "quota exhausted, skipping" with provider name; fw status shows live counts; delete DB resets counter. 11/11 tests pass. |
