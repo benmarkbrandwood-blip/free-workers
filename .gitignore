@@ -1,0 +1,19 @@
+# Librarian generated index
+.llm_index/
+
+# Common build outputs and local state
+__pycache__/
+*.pyc
+*.pyo
+.venv/
+venv/
+env/
+build/
+dist/
+*.egg-info/
+
+# Secrets and local config
+.env
+*.local
+credentials*
+secrets*

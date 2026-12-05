@@ -1,0 +1,138 @@
+# CLAUDE.md — free-workers
+
+> **Re-read this file and `docs/project-guide.md` at the start of every
+> session, and immediately after any context compaction.**
+
+---
+
+## 1. Project Overview
+
+Free Workers lets Claude hand well-defined, low-risk work to free-tier AI APIs
+and free CLI agents, and to the local Ollama model, so Claude spends fewer
+tokens on routine work. Claude stays in charge: it writes the task, checks the
+result, and decides what is kept.
+
+**Hard constraint: this project must never cost money.** Only free accounts and
+free quotas are used. No payment method is ever attached to any account.
+
+The full plan and provider details are in `docs/free-workers-plan.md`.
+
+---
+
+## 2. Current Status
+
+**What works:** Nothing built yet. Phase 1 not started.
+
+**Not yet built:**
+- `fw/` package (router, quota, health, API client, CLI runner)
+- `config/providers.toml`, `config/policy.toml`
+- `fw` CLI (`fw run`, `fw verify`, `fw status`, `fw report`)
+- State directory (`state/usage.db`, runs, patches, worktrees)
+
+---
+
+## 3. Architecture
+
+```
+free-workers/
+  config/
+    providers.toml       # provider table (no secrets — keys in .env)
+    policy.toml          # privacy defaults by path, command allow-list
+  fw/
+    __init__.py
+    api_client.py        # OpenAI-compatible HTTP client (httpx)
+    cli_runner.py        # runs allow-listed CLI agents in a git worktree
+    router.py            # chooses provider by privacy, quota, health
+    health.py            # circuit breaker, cooldowns, content validation
+    quota.py             # usage counters per provider per window (SQLite)
+    context.py           # optional read-only Librarian lookups
+    tasks.py             # task templates
+    validate.py          # allow-listed validation commands
+    patches.py           # worktrees, diffs, apply, revert
+    secrets_scan.py      # blocks prompts with keys or credentials
+    cli.py               # fw run | review | apply | discard | status | verify | report
+    mcp_server.py        # optional — 5 tools max
+  state/                 # gitignored
+  tests/
+  .env.example
+```
+
+**Default local model:** `llama3.1:8b` (shared with Librarian — take GPU lock first).
+
+---
+
+## 4. Build and Development Workflow
+
+```bash
+# Set up
+python3.10 -m venv .venv && source .venv/bin/activate
+pip install -e ".[dev]"   # httpx, tomli, pytest, ruff
+
+# Test
+pytest
+
+# Lint
+ruff check fw/ tests/
+
+# Run CLI
+fw status
+fw verify            # sends one tiny prompt to each enabled provider
+fw run <request.json>
+```
+
+---
+
+## 5. Key Files
+
+| File | Purpose |
+|---|---|
+| `config/providers.toml` | Provider table: limits, privacy, billing guard |
+| `config/policy.toml` | Privacy defaults by path, validation allow-list |
+| `fw/router.py` | Picks provider; never crosses privacy levels; no paid fallback |
+| `fw/quota.py` | SQLite counters; stops at 90% of each limit |
+| `fw/health.py` | Circuit breaker; cooldown on 429; ban on 401/403 |
+| `fw/secrets_scan.py` | Blocks any prompt containing key patterns |
+| `docs/free-workers-plan.md` | Full plan, provider details, task templates, lessons |
+
+---
+
+## 6. Constraints and Engineering Notes
+
+**Zero-cost rules (never break these):**
+- Only providers with `billing = "none"` in config. The router refuses others.
+- Never add a payment method, buy credits, enable pay-as-you-go, or start a paid trial.
+- When quota is exhausted, stop and report — never fall back to a paid model.
+- One account per provider. No key rotation across accounts.
+
+**Privacy levels:** P0 (sensitive) → local only. P1 (private hobby) → local + groq + opt-out CLIs. P2 (public) → any usable provider. Default for unlabelled tasks: P0.
+
+**Data rules:** Never put secrets in prompts, logs, or the repo. Keys in `.env` only. Secret scanner runs on every outgoing prompt.
+
+**Safety rules:** Claude reviews all worker output. Workers never execute shell commands from model output. CLI agents run in a separate git worktree with scoped permissions — never `--yolo`, `--allow-all`, `--dangerously-skip-permissions`.
+
+**GPU sharing with Librarian:** Take `~/.cache/llm-gpu.lock` before any local call. Use `llama3.1:8b` as default to avoid model eviction. Librarian indexing has priority.
+
+---
+
+## 7. Known Issues and TODOs
+
+| Issue | Symptom | Status |
+|---|---|---|
+| Copilot CLI not installed | `copilot` not found | Install: `npm install -g @github/copilot` (Node 22+) |
+| Codex CLI not installed | `codex` not found | Install: `npm install -g @openai/codex` |
+| Antigravity CLI not installed | `agy` not found | Install per Google's instructions |
+| API keys not set | Auth errors on first `fw verify` | Add to `.env`: `GROQ_API_KEY`, `OPENROUTER_API_KEY` |
+
+---
+
+## 8. Working Conventions
+
+- Do not commit unless asked.
+- For small, single-file, checkable tasks (explain, summarise, review, docstrings, rename, ui_style, chart_style, format), use `fw run`.
+- Never delegate design, multi-file changes, security code, or anything sensitive (P0).
+- Run `fw status` first. If no free provider is available, do the task yourself.
+- Always `fw review` before `fw apply`. Run tests after applying.
+- If a worker fails twice, do the task yourself. Do not retry further.
+- Use scarce providers (Copilot, Kiro) at most once per session unless asked.
+- After applying, run `librarian index free-workers` to refresh the index.
+- Keep this file under 200 lines (Claude Code recommendation).
