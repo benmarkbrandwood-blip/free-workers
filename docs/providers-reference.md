@@ -30,10 +30,17 @@ The client reads `base_url`, `model`, `api_key_env`, and rate-limit fields from
 a clear named error on 401/403 (bad key) or connection failure.
 
 **CLI providers** (`kind = "cli"`) are called via `fw/cli_runner.py`, which
-launches a subprocess with a prompt flag and captures stdout as the response.
-Each CLI provider has a `subprocess_flags` list in providers.toml that the
-runner prepends to the prompt. `stdin` is always set to `DEVNULL` to prevent
-the process from hanging on input.
+launches a subprocess and captures stdout as the response. `stdin` is always
+`DEVNULL`. Command construction uses four config fields:
+
+```
+[command, subcommand?, prompt_flag?, prompt] + subprocess_flags   # when prompt_flag is set
+[command, subcommand?] + subprocess_flags + [prompt]              # when no prompt_flag
+```
+
+- `subcommand` — optional positional before the prompt (e.g. `"exec"` for Codex)
+- `prompt_flag` — flag that immediately precedes the prompt (e.g. `"-p"`)
+- `subprocess_flags` — extra flags (after the prompt when `prompt_flag` is set)
 
 **Request pipeline** — every task goes through these steps in order before any
 network call is made:
@@ -48,7 +55,7 @@ network call is made:
 2. **Router** (`fw/router.py`) — `pick_providers(task, providers, tracker)` builds
    an ordered candidate list by applying four filters in sequence:
    - Skip disabled providers.
-   - Skip CLI providers (they go through `cli_runner.py`, not the API path).
+   - Skip CLI providers unless `allow_scarce: true` is set in the task (they go through `cli_runner.py` and consume real quota from scarce free accounts).
    - **Privacy gate:** if `sensitivity` is anything other than `"normal"` (i.e.
      `"private"`, `"sensitive"`, or `"P0"`) only `local_ollama` is allowed.
    - **Quota gate:** providers at or above 90 % of their daily/minute limit are
@@ -257,7 +264,7 @@ All CLI calls use:
 - `stdin=subprocess.DEVNULL` — prevents hanging on interactive prompts
 - `capture_output=True, text=True` — stdout is the response
 - A `timeout` from config (default 180 s)
-- The `subprocess_flags` list from providers.toml prepended before the prompt
+- Command constructed as `[command, subcommand?, prompt_flag?, prompt] + subprocess_flags` (or flags before prompt when no `prompt_flag`)
 
 The runner logs the exit code and stderr on failure. If `returncode != 0` or
 stdout is empty, the run is marked failed.
