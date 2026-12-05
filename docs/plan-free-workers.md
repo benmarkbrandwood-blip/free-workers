@@ -1,6 +1,6 @@
 **Type: Plan**
 **Librarian type:** plan
-**Status:** Stage 3 — Complete 2026-12-05. Stage 4 (router and policy) next.
+**Status:** Stage 4 — Complete 2026-12-05. Stage 5 (tasks, validation, patches) next.
 
 ---
 
