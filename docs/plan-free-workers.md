@@ -1,6 +1,24 @@
 **Type: Plan**
 **Librarian type:** plan
-**Status:** Stages 1–8 complete 2026-12-06. 99/99 tests pass.
+**Status:** Stages 1–9 complete 2026-12-06. 110/110 tests pass.
+
+---
+
+## Bring-up findings — 2026-12-06 (Stage 9)
+
+**`fw report` added.**
+`fw/report.py` reads all `state/runs/*.json` files and aggregates by provider:
+total runs, ok, failed, applied, discarded, pending, tokens in/out.
+`cmd_apply` now writes `applied_at` to the run JSON instead of only applying the
+patch; `cmd_discard` now writes `discarded_at` and keeps the run JSON instead of
+deleting it. This gives `fw report` a reliable "acceptance rate" signal.
+Run records are never deleted — only patch files are removed on discard.
+
+**Acceptance rate definition:**
+- `applied`: run_id.json has `applied_at` → patch was explicitly accepted
+- `discarded`: run_id.json has `discarded_at` → patch was rejected
+- `pending`: ok run, neither outcome recorded yet
+- Rate = `applied / ok_total`
 
 ---
 
@@ -714,3 +732,9 @@ section. Do not rewrite — supersede.)*
 | 2026-12-05 | 1 — Scaffolding and config | **Passed** | `fw providers` lists all 10 providers; key env vars detected correctly when .env is sourced; missing config gives named error (not traceback). 3/3 tests pass. |
 | 2026-12-05 | 2 — API client | **Passed** | Ollama replied "OK" in 11.5 s (under 30 s limit); bad port gives named connection error; bad model name gives ModelError naming the model. 10/10 tests pass (7 unit, 3 integration). |
 | 2026-12-05 | 3 — Quota tracking | **Passed** | SQLite usage.db records per-provider requests; 90% safety margin enforced for RPD and RPM; can_proceed() returns "quota exhausted, skipping" with provider name; fw status shows live counts; delete DB resets counter. 11/11 tests pass. |
+| 2026-12-06 | 4 — Router and secret scan | **Passed** | 23/23 tests pass. |
+| 2026-12-06 | 5 — Tasks, validation, patches, fw run/review/apply/discard | **Passed** | 51/51 tests pass. |
+| 2026-12-06 | 6 — CLI agent routing | **Passed** | cli_runner.py added; allow_scarce gate; 14 new tests. 65/65 tests pass. |
+| 2026-12-06 | 7 — MCP server | **Passed** | 5 tools registered; registered in ~/.claude.json; 9 new tests. 88/88 tests pass. |
+| 2026-12-06 | 8 — fw verify | **Passed** | 10-token probe per enabled API provider; skip disabled/missing-key/CLI; exit 0 if no failures; does not count against quota. 11 new tests. 99/99 tests pass. |
+| 2026-12-06 | 9 — fw report | **Passed** | Aggregates state/runs/*.json by provider. apply stamps applied_at; discard stamps discarded_at (no longer deletes run JSON). 11 new tests. 110/110 tests pass. |

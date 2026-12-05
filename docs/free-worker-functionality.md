@@ -1,6 +1,6 @@
 # Free Worker Functionality
 
-**Last verified:** 2026-12-06 · Stages 1–7 complete · 88/88 tests pass
+**Last verified:** 2026-12-06 · Stages 1–9 complete · 110/110 tests pass
 
 ---
 
@@ -95,7 +95,7 @@ Applies a reviewed patch to its source file by writing the stored patched conten
 
 ### `fw_discard(run_id: str) → str`
 
-Deletes the diff and run record for a run.
+Deletes the diff files for a run and stamps `discarded_at` on the run record (run JSON is kept for `fw report`).
 
 **Returns:** `"discarded <run_id>"`.
 
@@ -110,9 +110,11 @@ Entry point: `fw/cli.py` → `main()` → argparse subparsers.
 | `fw run <task.json>` | `cmd_run()` | Run a task from a JSON file |
 | `fw status` | `cmd_status()` | Show quota usage |
 | `fw review <run_id>` | `cmd_review()` | Print the diff |
-| `fw apply <run_id>` | `cmd_apply()` | Apply patch to source file |
-| `fw discard <run_id>` | `cmd_discard()` | Delete patch and run record |
+| `fw apply <run_id>` | `cmd_apply()` | Apply patch; stamps `applied_at` on run record |
+| `fw discard <run_id>` | `cmd_discard()` | Delete patch files; stamps `discarded_at` on run record |
 | `fw providers` | `cmd_providers()` | List providers with key status |
+| `fw verify [--scarce]` | `cmd_verify()` | Send a 10-token probe to each enabled API provider |
+| `fw report [--state-dir]` | `cmd_report()` | Aggregate run records: acceptance rate, tokens delegated |
 
 All commands accept `--state-dir <path>` to override the default `./state/` directory.
 
@@ -190,10 +192,17 @@ fw_review(run_id)
 fw_apply(run_id)
   runner.load_run(run_id, state_dir)       fw/runner.py   ← reads state/runs/<id>.json
   patches.apply_patch(run_id, file_path)   fw/patches.py  ← writes _patched content to file
+  update state/runs/<id>.json              ← adds applied_at timestamp
 
 fw_discard(run_id)
   patches.discard_patch(run_id)            fw/patches.py  ← deletes state/patches/<id>*
-  unlink state/runs/<id>.json
+  update state/runs/<id>.json              ← adds discarded_at timestamp (record kept)
+
+fw_report(state_dir)
+  load_report(state_dir)                   fw/report.py   ← reads all state/runs/*.json
+                                                            aggregates by provider:
+                                                            total/ok/failed/applied/discarded/pending
+                                                            tokens in/out
 ```
 
 ---
@@ -261,6 +270,13 @@ state/                         # gitignored; default: ./state/
 
 `run_id` format: `YYYYMMDDTHHmmSS_<task>`, e.g. `20261206T143022_docstrings`.
 
+Run record fields (all stored in `state/runs/<run_id>.json`):
+- `run_id`, `provider`, `status` (`ok`/`failed`/`refused`/`no_providers`)
+- `files`, `patch_path`, `validation_passed`, `validation_output`
+- `tokens_in`, `tokens_out`, `error`
+- `applied_at` — ISO timestamp set by `fw apply` (optional)
+- `discarded_at` — ISO timestamp set by `fw discard` (optional)
+
 ---
 
 ## Privacy Routing
@@ -281,11 +297,13 @@ CLI providers (Copilot, Kiro, Grok, Codex) are skipped unless `allow_scarce: tru
 | File | Lines | Role |
 |---|---|---|
 | `fw/mcp_server.py` | ~100 | MCP server entry point, 5 tool functions |
-| `fw/cli.py` | ~198 | CLI entry point, 6 subcommands |
+| `fw/cli.py` | ~230 | CLI entry point, 8 subcommands |
 | `fw/runner.py` | ~220 | Orchestration: route → call → validate → patch |
 | `fw/router.py` | ~118 | Provider selection, secret scan gate, quota gate |
 | `fw/api_client.py` | — | httpx HTTP client, retry/backoff, ChatResult |
 | `fw/cli_runner.py` | ~80 | CLI subprocess calls, command construction |
+| `fw/verify.py` | ~62 | Health check: 10-token probe per enabled API provider |
+| `fw/report.py` | ~75 | Aggregate run records: acceptance rate, tokens delegated |
 | `fw/tasks.py` | — | Message building, code block extraction |
 | `fw/patches.py` | ~64 | Diff storage, apply, discard |
 | `fw/validate.py` | ~43 | Allow-listed command execution |

@@ -6,6 +6,7 @@ import argparse
 import json
 import os
 import sys
+from datetime import datetime, timezone
 from pathlib import Path
 
 from fw.config import load_providers
@@ -132,6 +133,14 @@ def cmd_apply(args: argparse.Namespace) -> None:
 
     file_path = Path(run["files"][0])
     apply_patch(args.run_id, file_path, state_dir)
+
+    runs_dir = (state_dir or Path.cwd() / "state") / "runs"
+    run_file = runs_dir / f"{args.run_id}.json"
+    if run_file.exists():
+        run_data = json.loads(run_file.read_text())
+        run_data["applied_at"] = datetime.now(timezone.utc).isoformat()
+        run_file.write_text(json.dumps(run_data, indent=2))
+
     print(f"applied {args.run_id} → {file_path}")
 
 
@@ -162,12 +171,51 @@ def cmd_discard(args: argparse.Namespace) -> None:
     state_dir = Path(args.state_dir) if args.state_dir else None
     discard_patch(args.run_id, state_dir)
 
-    run_dir = (state_dir or Path.cwd() / "state") / "runs"
-    run_file = run_dir / f"{args.run_id}.json"
+    runs_dir = (state_dir or Path.cwd() / "state") / "runs"
+    run_file = runs_dir / f"{args.run_id}.json"
     if run_file.exists():
-        run_file.unlink()
+        run_data = json.loads(run_file.read_text())
+        run_data["discarded_at"] = datetime.now(timezone.utc).isoformat()
+        run_file.write_text(json.dumps(run_data, indent=2))
 
     print(f"discarded {args.run_id}")
+
+
+def cmd_report(args: argparse.Namespace) -> None:
+    from fw.report import load_report
+
+    state_dir = Path(args.state_dir) if args.state_dir else None
+    summary = load_report(state_dir)
+
+    if summary.total_runs == 0:
+        print("No runs recorded yet.")
+        return
+
+    date_range = ""
+    if summary.start_date and summary.end_date:
+        date_range = f"  ({summary.start_date} – {summary.end_date})"
+
+    col = "{:<24} {:>6} {:>5} {:>7} {:>8} {:>10} {:>8} {:>10} {:>11}"
+    print(col.format("PROVIDER", "TOTAL", "OK", "FAILED", "APPLIED", "DISCARDED", "PENDING", "TOKENS IN", "TOKENS OUT"))
+    print("-" * 100)
+
+    for s in summary.by_provider:
+        print(col.format(
+            s.provider, s.total, s.ok, s.failed,
+            s.applied, s.discarded, s.pending,
+            s.tokens_in, s.tokens_out,
+        ))
+
+    print()
+    ok_total = sum(s.ok for s in summary.by_provider)
+    failed_total = sum(s.failed for s in summary.by_provider)
+    applied_total = sum(s.applied for s in summary.by_provider)
+    discarded_total = sum(s.discarded for s in summary.by_provider)
+    print(f"Total {summary.total_runs} runs{date_range} — {ok_total} ok, {failed_total} failed")
+    print(f"Tokens delegated: {summary.tokens_in_total:,} in / {summary.tokens_out_total:,} out")
+    if ok_total > 0:
+        rate = int(100 * applied_total / ok_total)
+        print(f"Acceptance rate: {rate}% ({applied_total}/{ok_total} ok runs applied, {discarded_total} discarded)")
 
 
 def main() -> None:
@@ -199,6 +247,9 @@ def main() -> None:
     p_verify = sub.add_parser("verify", help="Send a test prompt to each enabled provider")
     p_verify.add_argument("--scarce", action="store_true", help="Include CLI providers")
 
+    p_report = sub.add_parser("report", help="Summarise runs: acceptance rate, tokens saved")
+    p_report.add_argument("--state-dir", default=None, help="Override state directory")
+
     args = parser.parse_args()
 
     if args.command == "providers":
@@ -215,6 +266,8 @@ def main() -> None:
         cmd_discard(args)
     elif args.command == "verify":
         cmd_verify(args)
+    elif args.command == "report":
+        cmd_report(args)
     else:
         parser.print_help()
 

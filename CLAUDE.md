@@ -21,12 +21,13 @@ The full plan and provider details are in `docs/free-workers-plan.md`.
 
 ## 2. Current Status
 
-**What works:** Stages 1–8 complete (2026-12-06). 99/99 tests pass.
-- `fw providers`, `fw status`, `fw run`, `fw review`, `fw apply`, `fw discard`, `fw verify`
+**What works:** Stages 1–9 complete (2026-12-06). 110/110 tests pass.
+- `fw providers`, `fw status`, `fw run`, `fw review`, `fw apply`, `fw discard`, `fw verify`, `fw report`
 - `ApiClient` (httpx, retry/backoff), `QuotaTracker` (SQLite, 90% safety margin)
 - Router with secret scan, privacy gates, quota gates, `allow_scarce` for CLI providers
 - `cli_runner.py` for Copilot, Kiro, Grok, Codex (single-attempt, `stdin=DEVNULL`)
 - MCP server (`python -m fw.mcp_server`) with 5 tools: `fw_run`, `fw_status`, `fw_review`, `fw_apply`, `fw_discard`
+- `fw verify` health-check probe; `fw report` aggregates run records (acceptance rate, tokens delegated)
 
 ---
 
@@ -49,6 +50,8 @@ free-workers/
     validate.py          # allow-listed validation commands
     patches.py           # worktrees, diffs, apply, revert
     secrets_scan.py      # blocks prompts with keys or credentials
+    verify.py            # fw verify — 10-token health check per API provider
+    report.py            # fw report — aggregate run records: acceptance rate, tokens
     cli.py               # fw run | review | apply | discard | status | verify | report
     mcp_server.py        # optional — 5 tools max
   state/                 # gitignored
