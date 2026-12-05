@@ -12,6 +12,9 @@ build/
 dist/
 *.egg-info/
 
+# Runtime state (usage DB, run logs, patches)
+state/
+
 # Secrets and local config
 .env
 *.local

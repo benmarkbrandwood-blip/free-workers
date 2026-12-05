@@ -1,5 +1,11 @@
 # free-workers — Docs Index
 
+> **Claude sessions:** you may edit the "Update when editing" column directly.
+> Replace `(always)` with the specific source file(s) a doc covers
+> (e.g. `src/router.py`) so Librarian can flag it stale when those files change.
+> Keep `(always)` if the doc should be re-read every session regardless.
+
+
 | Doc | Type | Update when editing |
 |---|---|---|
 | plan-free-workers.md | plan | (always) |
