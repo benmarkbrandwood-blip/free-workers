@@ -44,7 +44,7 @@ def run_cli(
       command [subcommand] [subprocess_flags] prompt         # if no prompt_flag
     """
     provider_name = cfg.get("name", "cli")
-    command = cfg.get("command") or cfg.get("binary_path", "")
+    command = cfg.get("binary_path") or cfg.get("command", "")
     subcommand: str = cfg.get("subcommand", "")
     prompt_flag: str = cfg.get("prompt_flag", "")
     subprocess_flags: list[str] = cfg.get("subprocess_flags", [])

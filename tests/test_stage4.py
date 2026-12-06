@@ -99,8 +99,8 @@ def test_normal_task_includes_unclear_training_provider(tmp_path, caplog):
     assert "openrouter_free" in result
     # groq (trains_on_data=False) must also be there
     assert "groq" in result
-    # CLI providers excluded from API route
-    assert "kiro_cli" not in result
+    # CLI providers now included by default
+    assert "kiro_cli" in result
     # Disabled providers excluded
     assert "gemini_free" not in result
 
@@ -149,13 +149,16 @@ def test_clean_task_does_not_raise(tmp_path):
 
 def test_routes_to_local_when_others_exhausted(tmp_path):
     tracker = fresh_tracker(tmp_path)
-    # Exhaust groq and openrouter_free by recording up to their effective limits.
+    # Exhaust groq, openrouter_free, and kiro_cli by recording up to their effective limits.
     groq_effective = 900   # floor(1000 * 0.9)
     for _ in range(groq_effective):
         tracker.record("groq")
     openrouter_effective = 45  # floor(50 * 0.9)
     for _ in range(openrouter_effective):
         tracker.record("openrouter_free")
+    kiro_effective = 45  # floor(50 * 0.9)
+    for _ in range(kiro_effective):
+        tracker.record("kiro_cli")
 
     task = {"sensitivity": "normal", "instructions": "rename variable x to index"}
     result = pick_providers(task, ALL_PROVIDERS, tracker)

@@ -1,6 +1,6 @@
 # Free Worker Functionality
 
-**Last verified:** 2026-12-06 · Stages 1–9 complete · 110/110 tests pass
+**Last verified:** 2026-12-06 · Stages 1–10 complete · 125/125 tests pass
 
 ---
 
@@ -140,6 +140,7 @@ fw_run(task_json)                    fw/mcp_server.py:fw_run
         tracker.can_proceed()        fw/quota.py          ← 90% limit check
       
       ┌── API provider path ──────────────────────────────────────────────────
+      │   health.is_available()      fw/health.py         ← skip if banned/cooling
       │   ApiClient(cfg)             fw/api_client.py     ← httpx, retry/backoff
       │   tasks.build_messages()     fw/tasks.py          ← system + user messages
       │   client.chat(messages)      fw/api_client.py     ← POST /v1/chat/completions
@@ -308,6 +309,7 @@ CLI providers (Copilot, Kiro, Grok, Codex) are skipped unless `allow_scarce: tru
 | `fw/patches.py` | ~64 | Diff storage, apply, discard |
 | `fw/validate.py` | ~43 | Allow-listed command execution |
 | `fw/quota.py` | — | SQLite usage counters, 90% safety margin |
+| `fw/health.py` | ~58 | Circuit breaker: ban (AuthError/ModelError) and cooldown (QuotaError/etc.) |
 | `fw/secrets_scan.py` | — | 9 compiled regex patterns from gitleaks |
 | `config/providers.toml` | ~196 | Provider table (no secrets) |
 | `config/policy.toml` | ~56 | Privacy defaults, validation allow-list |

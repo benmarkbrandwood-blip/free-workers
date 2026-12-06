@@ -15,7 +15,10 @@ from dataclasses import asdict, dataclass
 from datetime import datetime, timezone
 from pathlib import Path
 
-from fw.api_client import ApiClient, FwError
+from fw.api_client import (
+    ApiClient, AuthError, ConnectionError, FwError, ModelError, ProviderError, QuotaError,
+)
+from fw.health import HealthTracker
 from fw.patches import make_patch
 from fw.quota import QuotaTracker
 from fw.router import SecretDetectedError, pick_providers
@@ -44,6 +47,7 @@ def run_task(
     providers: dict,
     tracker: QuotaTracker,
     state_dir: Path | None = None,
+    health: HealthTracker | None = None,
 ) -> RunResult:
     """
     Orchestrate one task: route → call API → validate → patch.
@@ -83,6 +87,14 @@ def run_task(
     last_error = ""
 
     for provider_name in candidates:
+        if health is not None:
+            available, reason = health.is_available(provider_name)
+            if not available:
+                log.debug("skipping %s: %s", provider_name, reason)
+                if not last_error:
+                    last_error = reason
+                continue
+
         cfg = providers[provider_name]
 
         if cfg.get("kind") == "cli":
@@ -143,6 +155,11 @@ def run_task(
             except FwError as e:
                 last_error = str(e)
                 log.warning("%s attempt %d: %s", provider_name, attempt + 1, e)
+                if health is not None:
+                    if isinstance(e, (AuthError, ModelError)):
+                        health.mark_banned(provider_name, str(e))
+                    else:
+                        health.mark_cooldown(provider_name)
                 break
 
             tracker.record(provider_name, chat_result.tokens_in, chat_result.tokens_out)

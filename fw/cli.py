@@ -9,6 +9,9 @@ import sys
 from datetime import datetime, timezone
 from pathlib import Path
 
+from dotenv import load_dotenv
+load_dotenv()
+
 from fw.config import load_providers
 from fw.quota import QuotaTracker
 
@@ -148,7 +151,7 @@ def cmd_verify(args: argparse.Namespace) -> None:
     from fw.verify import verify_providers
 
     providers = _load_providers()
-    results = verify_providers(providers, include_scarce=getattr(args, "scarce", False))
+    results = verify_providers(providers)
 
     col = "{:<24} {:<10} {:<10} {}"
     print(col.format("PROVIDER", "STATUS", "LATENCY", "NOTE"))
@@ -245,7 +248,7 @@ def main() -> None:
     p_discard.add_argument("--state-dir", default=None, help="Override state directory")
 
     p_verify = sub.add_parser("verify", help="Send a test prompt to each enabled provider")
-    p_verify.add_argument("--scarce", action="store_true", help="Include CLI providers")
+    # --scarce removed: CLI providers are now always verified
 
     p_report = sub.add_parser("report", help="Summarise runs: acceptance rate, tokens saved")
     p_report.add_argument("--state-dir", default=None, help="Override state directory")

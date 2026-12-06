@@ -191,16 +191,9 @@ def test_run_cli_raises_on_timeout():
 # (c) router — CLI inclusion/exclusion
 # ---------------------------------------------------------------------------
 
-def test_router_excludes_cli_without_allow_scarce(tmp_path):
+def test_router_includes_cli_by_default(tmp_path):
     tracker = fresh_tracker(tmp_path)
     task = {"task": "docstrings", "sensitivity": "normal"}
-    result = pick_providers(task, PROVIDERS_WITH_CLI, tracker)
-    assert "kiro_cli" not in result
-
-
-def test_router_includes_cli_with_allow_scarce(tmp_path):
-    tracker = fresh_tracker(tmp_path)
-    task = {"task": "docstrings", "sensitivity": "normal", "allow_scarce": True}
     result = pick_providers(task, PROVIDERS_WITH_CLI, tracker)
     assert "kiro_cli" in result
 

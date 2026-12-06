@@ -1,6 +1,22 @@
 **Type: Plan**
 **Librarian type:** plan
-**Status:** Stages 1–9 complete 2026-12-06. 110/110 tests pass.
+**Status:** Stages 1–10 complete 2026-12-06. 125/125 tests pass.
+
+---
+
+## Bring-up findings — 2026-12-06 (Stage 10)
+
+**`HealthTracker` circuit breaker added (`fw/health.py`).**
+Tracks per-provider ban and cooldown state within a process lifetime.
+- `AuthError` / `ModelError` → permanent ban for the session (config error, won't self-heal)
+- `QuotaError` / `ConnectionError` / `ProviderError` → 60s cooldown (transient, retry later)
+- `run_task()` gains `health: HealthTracker | None = None`; skips any provider that is banned or in cooldown before attempting a call.
+
+**MCP server singleton.**
+Module-level `_health = HealthTracker()` in `fw/mcp_server.py` persists across `fw_run` calls within the same process, so a provider that returns 401 on call 1 is not retried on call 2.
+
+**`fw_apply` / `fw_discard` timestamp fix (MCP server).**
+MCP server `fw_apply` now stamps `applied_at` and `fw_discard` now stamps `discarded_at` on the run JSON instead of deleting the record, consistent with the CLI behaviour from Stage 9.
 
 ---
 

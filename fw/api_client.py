@@ -217,6 +217,12 @@ class ApiClient:
                 f"{resp.text[:300]}"
             ) from exc
 
+        if text is None:
+            raise ProviderError(
+                f"fw: provider '{self.name}' returned null content "
+                f"(reasoning-only response?): {resp.text[:300]}"
+            )
+
         usage = body.get("usage", {})
         return ChatResult(
             text=text.strip(),

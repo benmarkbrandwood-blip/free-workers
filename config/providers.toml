@@ -60,17 +60,17 @@ note            = "Docs prose conflicts with tab labels; confirm limits on conso
 kind            = "api"
 base_url        = "https://openrouter.ai/api/v1"
 model_suffix    = ":free"
-model           = "meta-llama/llama-3.1-8b-instruct:free"
+model           = "baidu/ernie-5.5-flash-preview:free"
 api_key_env     = "OPENROUTER_API_KEY"
 billing         = "none"
-enabled         = true
+enabled         = false                # DISABLED: all current free models return null content (thinking-only response). Re-enable when a working :free model is available.
 trains_on_data  = "unclear"            # per-provider; keep free-model training toggle OFF
 max_privacy     = "P1"                 # only valid with training toggle off
-status          = "verified"
+status          = "blocked"
 rpm             = 20
 rpd             = 50
 count_failed_requests = true           # unverified; assume failed requests count toward 50
-note            = "Turn off free-model training toggle and prompt logging in account settings before use. Some :free models may have no allowed provider — treat that as 'unavailable', not an error to retry."
+note            = "BLOCKED 2026-12-06: all :free models tried return null content (thinking-only response with no text field). Tried: meta-llama/llama-3.1-8b-instruct:free (404), nvidia/nemotron-3-ultra-550b-a55b:free (null), baidu/ernie-5.5-flash-preview:free (null). Re-enable when a working model is confirmed."
 
 # ---------------------------------------------------------------------------
 # Free-tier APIs (unverified — check before enabling)
@@ -82,7 +82,7 @@ base_url        = "https://generativelanguage.googleapis.com/v1beta/openai/"
 model           = "gemini-3.5-flash-lite"
 api_key_env     = "GEMINI_API_KEY"
 billing         = "none"
-enabled         = false                # RPD not published; read from AI Studio first
+enabled         = true
 trains_on_data  = true                 # plus human review; no AU exemption
 max_privacy     = "P2"                 # public content only
 status          = "unverified"
@@ -93,7 +93,7 @@ note            = "Free tier trains on data and permits human review. Australia 
 [providers.cloudflare]
 kind            = "api"
 base_url        = "https://api.cloudflare.com/client/v4/accounts/${CLOUDFLARE_ACCOUNT_ID}/ai/v1"
-model           = "@cf/meta/llama-3.1-8b-instruct"
+model           = "@cf/meta/llama-3.3-70b-instruct-fp8-fast"
 api_key_env     = "CLOUDFLARE_API_KEY"
 account_id_env  = "CLOUDFLARE_ACCOUNT_ID"
 billing         = "none"
@@ -107,17 +107,19 @@ note            = "Token verified active 2026-12-05. Set CLOUDFLARE_ACCOUNT_ID i
 
 [providers.sambanova]
 kind            = "api"
-base_url        = "https://api.sambanova.ai/v1"    # confirm in console
-model           = "openai/gpt-oss-120b"
+base_url        = "https://api.sambanova.ai/v1"
+model           = "Meta-Llama-3.3-70B-Instruct"
 api_key_env     = "SAMBANOVA_API_KEY"
-billing         = "none"               # never link a payment method
-enabled         = false
+billing         = "none"
+enabled         = false                # DISABLED: returns HTTP 402 — payment method required. Not a free tier.
 trains_on_data  = "unclear"
 max_privacy     = "P2"
-status          = "unverified"
+status          = "blocked"
 rpd             = 20
-tpd             = 200000
-note            = "Only 20 req/day. Confirm base URL from API keys page. Website ToS bans bots on the Site only; API automation neither allowed nor forbidden in writing."
+note            = "BLOCKED 2026-12-06: HTTP 402 payment required on first verify call. Free tier does not exist or requires card. Re-enable only if a card-free free tier is confirmed."
+
+# nvidia_nim: DROPPED 2026-12-06. Credits are one-time (1000 on sign-up, do not replenish).
+#   Not a sustainable free-workers provider. Use manually at build.nvidia.com if needed.
 
 # ---------------------------------------------------------------------------
 # CLI agents
@@ -147,12 +149,12 @@ subcommand      = "exec"               # non-interactive mode: codex exec -p "..
 prompt_flag     = "-p"
 api_key_env     = "OPENAI_API_KEY"
 billing         = "none"
-enabled         = false                # run `codex doctor` to confirm free tier before enabling
+enabled         = false                # DISABLED: requires OPENAI_API_KEY (paid). Codex CLI does not have its own free tier separate from OpenAI paid access.
 trains_on_data  = "unclear"
 max_privacy     = "P2"
-status          = "unverified"
-rpd             = 0                    # quota unknown; set after confirming free allowance
-note            = "OpenAI Codex CLI. Non-interactive: `codex exec -p PROMPT`. Run `codex doctor` to confirm auth and free-tier status. Logged in as GPT-6-Luna (confirmed from screen). Verify whether free quota exists before enabling."
+status          = "blocked"
+rpd             = 0
+note            = "BLOCKED 2026-12-06: requires OPENAI_API_KEY which is a paid credential. Codex CLI authenticates via OpenAI account — not free unless OpenAI provides a no-card free tier."
 allow_scarce    = true
 
 [providers.kiro_cli]
@@ -166,7 +168,7 @@ max_privacy     = "P1"                 # only after opting out of data sharing
 status          = "verified"
 rpd             = 50                   # 50 credits/month free, no card required; treat as ~50 req/month
 note            = "AWS/Amazon product. Non-interactive: `kiro-cli chat --no-interactive PROMPT`. 50 credits/month free, no card. Trains on data by default — opt out at Settings > User > Application > Telemetry and Content. Paid plans (Pro $20+) do not train on data. Models: Claude Sonnet 4.5, Qwen3 Coder Next, DeepSeek 3.2 on free tier."
-subprocess_flags = ["chat", "--no-interactive", "--output-format", "plain"]
+subprocess_flags = ["chat", "--no-interactive"]
 allow_scarce    = true
 
 [providers.grok_cli]
@@ -174,7 +176,7 @@ kind            = "cli"
 command         = "grok"
 binary_path     = "/home/benbrandwood/.local/bin/grok"      # v2.0.13, confirmed 2026-12-05
 billing         = "none"
-enabled         = false                # free tier terms unverified; enable after checking xAI ToS
+enabled         = true
 trains_on_data  = "unclear"
 max_privacy     = "P2"
 status          = "unverified"

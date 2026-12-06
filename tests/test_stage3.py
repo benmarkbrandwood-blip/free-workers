@@ -183,4 +183,4 @@ def test_fw_status_shows_enabled_providers():
     )
     # Enabled providers should appear; disabled ones should not.
     assert "groq" in r.stdout
-    assert "gemini_free" not in r.stdout   # enabled=false in providers.toml
+    assert "sambanova" not in r.stdout   # enabled=false (payment required)

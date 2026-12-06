@@ -4,14 +4,23 @@ from __future__ import annotations
 
 import asyncio
 import json
+from datetime import datetime, timezone
 from pathlib import Path
 
+from dotenv import load_dotenv
+load_dotenv()
+
 from mcp.server.mcpserver import MCPServer
+
+from fw.health import HealthTracker
 
 mcp = MCPServer(
     "fw",
     description="Free Workers — delegate small tasks to free-tier AI providers",
 )
+
+# Shared circuit breaker — persists across fw_run calls within this process.
+_health = HealthTracker()
 
 
 def _state_dir() -> Path:
@@ -38,7 +47,7 @@ def fw_run(task_json: str) -> str:
     providers = load_providers()
     tracker = QuotaTracker()
 
-    result = run_task(task, providers, tracker, state_dir=_state_dir())
+    result = run_task(task, providers, tracker, state_dir=_state_dir(), health=_health)
 
     if result.status == "ok":
         return (
@@ -112,19 +121,32 @@ def fw_apply(run_id: str) -> str:
 
     file_path = Path(run["files"][0])
     apply_patch(run_id, file_path, _state_dir())
+
+    run_file = _state_dir() / "runs" / f"{run_id}.json"
+    try:
+        run["applied_at"] = datetime.now(timezone.utc).isoformat()
+        run_file.write_text(json.dumps(run, indent=2))
+    except Exception:
+        pass
+
     return f"applied {run_id} → {file_path}"
 
 
-@mcp.tool(description="Discard a patch and remove its run record.")
+@mcp.tool(description="Discard a patch and stamp discarded_at on the run record.")
 def fw_discard(run_id: str) -> str:
-    """Discard a patch and its run record."""
+    """Discard a patch and stamp discarded_at on the run record."""
     from fw.patches import discard_patch
 
     discard_patch(run_id, _state_dir())
 
     run_file = _state_dir() / "runs" / f"{run_id}.json"
     if run_file.exists():
-        run_file.unlink()
+        try:
+            run = json.loads(run_file.read_text())
+            run["discarded_at"] = datetime.now(timezone.utc).isoformat()
+            run_file.write_text(json.dumps(run, indent=2))
+        except Exception:
+            pass
 
     return f"discarded {run_id}"
 

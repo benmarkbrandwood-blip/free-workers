@@ -82,7 +82,7 @@ def test_fw_discard_removes_patch(tmp_path):
     assert not list((tmp_path / "patches").glob("dis001*"))
 
 
-def test_fw_discard_removes_run_record(tmp_path):
+def test_fw_discard_stamps_discarded_at(tmp_path):
     from fw.mcp_server import fw_discard
     source = tmp_path / "target.py"
     make_patch("dis002", source, "old\n", "new\n", tmp_path)
@@ -93,7 +93,9 @@ def test_fw_discard_removes_run_record(tmp_path):
     with patch("fw.mcp_server._state_dir", return_value=tmp_path):
         fw_discard("dis002")
 
-    assert not (run_dir / "dis002.json").exists()
+    assert (run_dir / "dis002.json").exists()
+    data = json.loads((run_dir / "dis002.json").read_text())
+    assert "discarded_at" in data
 
 
 # ---------------------------------------------------------------------------

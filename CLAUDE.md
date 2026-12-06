@@ -21,13 +21,14 @@ The full plan and provider details are in `docs/free-workers-plan.md`.
 
 ## 2. Current Status
 
-**What works:** Stages 1–9 complete (2026-12-06). 110/110 tests pass.
+**What works:** Stages 1–10 complete (2026-12-06). 125/125 tests pass.
 - `fw providers`, `fw status`, `fw run`, `fw review`, `fw apply`, `fw discard`, `fw verify`, `fw report`
 - `ApiClient` (httpx, retry/backoff), `QuotaTracker` (SQLite, 90% safety margin)
 - Router with secret scan, privacy gates, quota gates, `allow_scarce` for CLI providers
 - `cli_runner.py` for Copilot, Kiro, Grok, Codex (single-attempt, `stdin=DEVNULL`)
 - MCP server (`python -m fw.mcp_server`) with 5 tools: `fw_run`, `fw_status`, `fw_review`, `fw_apply`, `fw_discard`
 - `fw verify` health-check probe; `fw report` aggregates run records (acceptance rate, tokens delegated)
+- `HealthTracker` circuit breaker: ban on AuthError/ModelError, cooldown on QuotaError/ConnectionError/ProviderError; MCP server uses a process-level singleton
 
 ---
 

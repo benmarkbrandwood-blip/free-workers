@@ -7,10 +7,9 @@ Output: list of provider names to try, in preference order
 Rules applied in order:
   1. Secret scan on the prompt — refuse immediately if anything matches.
   2. Disabled providers are skipped.
-  3. CLI providers require allow_scarce: true in the task (scarce quota).
-  4. Sensitive tasks (sensitivity != "normal") → local_ollama only.
-  5. Providers over quota → skipped.
-  6. Apply prefer list from task request.
+  3. Sensitive tasks (sensitivity != "normal") → local_ollama only.
+  4. Providers over quota → skipped.
+  5. Apply prefer list from task request.
 """
 
 from __future__ import annotations
@@ -81,12 +80,6 @@ def pick_providers(
         if not cfg.get("enabled", False):
             log.debug("%s: skipped (disabled)", name)
             continue
-
-        # CLI providers require explicit opt-in (scarce quota).
-        if cfg.get("kind") == "cli":
-            if not task.get("allow_scarce", False):
-                log.info("%s: skipped (CLI — requires allow_scarce: true in task)", name)
-                continue
 
         # Privacy / sensitivity gate.
         if task_level < 2:

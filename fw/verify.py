@@ -1,4 +1,4 @@
-"""Health check: send a minimal prompt to each enabled API provider."""
+"""Health check: send a minimal prompt to each enabled provider."""
 
 from __future__ import annotations
 
@@ -23,11 +23,11 @@ class VerifyResult:
 
 def verify_providers(
     providers: dict,
-    include_scarce: bool = False,
+    include_scarce: bool = True,
 ) -> list[VerifyResult]:
     """
-    Send a minimal prompt to each enabled API provider.
-    CLI providers are skipped unless include_scarce is True.
+    Send a minimal prompt to each enabled provider.
+    API providers call the chat endpoint. CLI providers run a subprocess.
     Disabled providers and those with missing API keys are skipped.
     """
     results: list[VerifyResult] = []
@@ -38,10 +38,7 @@ def verify_providers(
             continue
 
         if cfg.get("kind") == "cli":
-            if not include_scarce:
-                results.append(VerifyResult(name, "skipped", None, "CLI — use --scarce to include"))
-            else:
-                results.append(VerifyResult(name, "skipped", None, "CLI verify not yet supported"))
+            results.append(_verify_cli(name, cfg))
             continue
 
         key_env = cfg.get("api_key_env", "")
@@ -59,3 +56,29 @@ def verify_providers(
             results.append(VerifyResult(name, "failed", None, str(e)[:100]))
 
     return results
+
+
+def _verify_cli(name: str, cfg: dict) -> VerifyResult:
+    """Run a one-shot CLI probe and report ok/failed/skipped."""
+    from fw.cli_runner import CliError, run_cli
+
+    binary_path = cfg.get("binary_path", cfg.get("command", ""))
+    if binary_path and not os.path.exists(binary_path):
+        return VerifyResult(name, "skipped", None, f"binary not found: {binary_path}")
+
+    key_env = cfg.get("api_key_env", "")
+    if key_env and not os.environ.get(key_env):
+        return VerifyResult(name, "skipped", None, f"{key_env} not set")
+
+    try:
+        t0 = time.monotonic()
+        result = run_cli(_VERIFY_MESSAGES, cfg, timeout=30)
+        latency_ms = int((time.monotonic() - t0) * 1000)
+        return VerifyResult(name, "ok", latency_ms, result.text[:60])
+    except CliError as e:
+        err_str = str(e)
+        if "command not found" in err_str:
+            return VerifyResult(name, "skipped", None, f"not in PATH: {cfg.get('command', '')}")
+        return VerifyResult(name, "failed", None, err_str[:100])
+    except Exception as e:
+        return VerifyResult(name, "failed", None, f"unexpected: {str(e)[:80]}")

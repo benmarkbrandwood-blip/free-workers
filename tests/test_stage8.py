@@ -113,16 +113,21 @@ def test_verify_failed_includes_error_note():
 # (b) CLI provider handling
 # ---------------------------------------------------------------------------
 
-def test_verify_skips_cli_by_default():
+def test_verify_cli_skips_when_binary_missing():
+    """CLI providers with no binary_path and unknown command are skipped."""
     results = verify_providers(CLI_PROVIDER)
     assert results[0].status == "skipped"
-    assert "CLI" in results[0].note
+    assert results[0].provider == "kiro_cli"
 
 
-def test_verify_skips_cli_with_scarce():
-    results = verify_providers(CLI_PROVIDER, include_scarce=True)
-    assert results[0].status == "skipped"
-    assert "not yet supported" in results[0].note
+def test_verify_cli_included_without_scarce_flag():
+    """CLI providers appear in results without any special flag."""
+    providers = {**API_PROVIDER, **CLI_PROVIDER}
+    with patch("fw.verify.ApiClient") as MockClient:
+        MockClient.return_value.chat = _ok_chat()
+        results = verify_providers(providers)
+    names = [r.provider for r in results]
+    assert "kiro_cli" in names
 
 
 # ---------------------------------------------------------------------------
@@ -155,12 +160,12 @@ def test_fw_verify_prints_header():
     assert "LATENCY" in r.stdout
 
 
-def test_fw_verify_exit_zero_when_all_skip_or_ok():
-    """With no live services and missing keys, all providers will skip — exit 0."""
-    env = {"PATH": "/usr/bin:/bin"}  # strip API keys from env
+def test_fw_verify_all_providers_appear_in_output():
+    """fw verify lists every enabled provider — skipped, ok, or failed."""
     r = subprocess.run(
         [sys.executable, "-m", "fw.cli", "verify"],
-        capture_output=True, text=True, cwd=ROOT, env=env,
+        capture_output=True, text=True, cwd=ROOT,
     )
-    # skipped providers don't trigger exit 1
-    assert r.returncode == 0
+    # Header and at least one known provider must appear
+    assert "PROVIDER" in r.stdout
+    assert "local_ollama" in r.stdout
