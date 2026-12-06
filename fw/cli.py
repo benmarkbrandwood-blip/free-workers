@@ -184,6 +184,23 @@ def cmd_discard(args: argparse.Namespace) -> None:
     print(f"discarded {args.run_id}")
 
 
+def cmd_dashboard(args: argparse.Namespace) -> None:
+    from fw.dashboard import open_dashboard
+
+    state_dir = Path(args.state_dir) if args.state_dir else None
+    out = open_dashboard(state_dir=state_dir, open_browser=not args.no_open)
+    print(f"dashboard: {out}")
+
+
+def cmd_install_desktop(args: argparse.Namespace) -> None:
+    from fw.dashboard import install_desktop
+
+    project_dir = Path(args.project_dir) if args.project_dir else None
+    dest = Path(args.dest) if args.dest else None
+    out = install_desktop(project_dir=project_dir, dest=dest)
+    print(f"installed: {out}")
+
+
 def cmd_report(args: argparse.Namespace) -> None:
     from fw.report import load_report
 
@@ -253,6 +270,14 @@ def main() -> None:
     p_report = sub.add_parser("report", help="Summarise runs: acceptance rate, tokens saved")
     p_report.add_argument("--state-dir", default=None, help="Override state directory")
 
+    p_dashboard = sub.add_parser("dashboard", help="Open HTML dashboard in browser")
+    p_dashboard.add_argument("--state-dir", default=None, help="Override state directory")
+    p_dashboard.add_argument("--no-open", action="store_true", help="Write HTML but don't open browser")
+
+    p_desktop = sub.add_parser("install-desktop", help="Install .desktop launcher entry")
+    p_desktop.add_argument("--project-dir", default=None, help="Project root (default: cwd)")
+    p_desktop.add_argument("--dest", default=None, help="Override destination .desktop path")
+
     args = parser.parse_args()
 
     if args.command == "providers":
@@ -271,6 +296,10 @@ def main() -> None:
         cmd_verify(args)
     elif args.command == "report":
         cmd_report(args)
+    elif args.command == "dashboard":
+        cmd_dashboard(args)
+    elif args.command == "install-desktop":
+        cmd_install_desktop(args)
     else:
         parser.print_help()
 

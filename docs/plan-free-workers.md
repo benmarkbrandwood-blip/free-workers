@@ -1,6 +1,38 @@
 **Type: Plan**
 **Librarian type:** plan
-**Status:** Stages 1–10 complete 2026-12-06. 125/125 tests pass.
+**Status:** Stages 1–11 complete 2026-12-06. 141/141 tests pass.
+
+---
+
+## Bring-up findings — 2026-12-06 (Stage 11)
+
+**`fw/dashboard.py` — HTML usage dashboard.**
+`build_dashboard_data(state_dir)` aggregates all `state/runs/*.json` records into:
+- Outcomes breakdown (applied / discarded / pending / failed / refused)
+- Runs and tokens by provider
+- Daily run timeline (grouped by YYYYMMDD prefix of run_id)
+- Top 10 task types (extracted from run_id suffix after timestamp)
+
+`render_html(data)` uses `string.Template` with `$placeholder` syntax to inject a JSON
+data blob and stat values into a Chart.js HTML page (dark theme, 4 charts: doughnut,
+stacked bar, tokens bar, line timeline). `open_dashboard()` writes to `/tmp/fw_dashboard.html`
+and opens it with `webbrowser.open()`.
+
+**New CLI commands:**
+- `fw dashboard [--state-dir] [--no-open]` — build and open the dashboard
+- `fw install-desktop [--project-dir] [--dest]` — write a `.desktop` launcher entry to
+  `~/.local/share/applications/free-workers.desktop` with `Path=<project_dir>` so the
+  CWD is set correctly when launched from the app menu
+
+**Provider cleanup (also landed in Stage 10 commit):**
+- `sambanova`: disabled — HTTP 402 payment required; no free tier
+- `openrouter_free`: disabled — all `:free` models tried return null content (thinking-only)
+- `codex_cli`: disabled — requires paid OPENAI_API_KEY
+- `nvidia_nim`: dropped entirely — 1000 credits on sign-up only, do not replenish
+- `cloudflare`: model updated to `@cf/meta/llama-3.3-70b-instruct-fp8-fast`
+- `kiro_cli`: removed `--output-format plain` flag (new version rejects it)
+- `allow_scarce` gate removed from router — CLI providers always in candidate list
+- `python-dotenv` added; `load_dotenv()` called in `fw/cli.py` and `fw/mcp_server.py`
 
 ---
 

@@ -21,14 +21,15 @@ The full plan and provider details are in `docs/free-workers-plan.md`.
 
 ## 2. Current Status
 
-**What works:** Stages 1–10 complete (2026-12-06). 125/125 tests pass.
-- `fw providers`, `fw status`, `fw run`, `fw review`, `fw apply`, `fw discard`, `fw verify`, `fw report`
+**What works:** Stages 1–11 complete (2026-12-06). 141/141 tests pass.
+- `fw providers`, `fw status`, `fw run`, `fw review`, `fw apply`, `fw discard`, `fw verify`, `fw report`, `fw dashboard`, `fw install-desktop`
 - `ApiClient` (httpx, retry/backoff), `QuotaTracker` (SQLite, 90% safety margin)
-- Router with secret scan, privacy gates, quota gates, `allow_scarce` for CLI providers
+- Router with secret scan, privacy gates, quota gates; CLI providers always included (no allow_scarce gate)
 - `cli_runner.py` for Copilot, Kiro, Grok, Codex (single-attempt, `stdin=DEVNULL`)
 - MCP server (`python -m fw.mcp_server`) with 5 tools: `fw_run`, `fw_status`, `fw_review`, `fw_apply`, `fw_discard`
-- `fw verify` health-check probe; `fw report` aggregates run records (acceptance rate, tokens delegated)
+- `fw verify` health-check probe (API + CLI); `fw report` aggregates run records (acceptance rate, tokens delegated)
 - `HealthTracker` circuit breaker: ban on AuthError/ModelError, cooldown on QuotaError/ConnectionError/ProviderError; MCP server uses a process-level singleton
+- `fw dashboard` — HTML dashboard with Chart.js pie/bar/line charts; `fw install-desktop` adds app launcher entry
 
 ---
 
@@ -51,9 +52,10 @@ free-workers/
     validate.py          # allow-listed validation commands
     patches.py           # worktrees, diffs, apply, revert
     secrets_scan.py      # blocks prompts with keys or credentials
-    verify.py            # fw verify — 10-token health check per API provider
+    verify.py            # fw verify — 10-token health check per API + CLI providers
     report.py            # fw report — aggregate run records: acceptance rate, tokens
-    cli.py               # fw run | review | apply | discard | status | verify | report
+    dashboard.py         # fw dashboard — HTML dashboard (Chart.js); fw install-desktop
+    cli.py               # fw run | review | apply | discard | status | verify | report | dashboard
     mcp_server.py        # optional — 5 tools max
   state/                 # gitignored
   tests/
@@ -123,11 +125,13 @@ fw run <request.json>
 |---|---|---|
 | Groq + OpenRouter + Cloudflare keys stored | — | In `.env` ✓ — rotate these keys; they were shared in a chat session |
 | `CLOUDFLARE_ACCOUNT_ID` missing | Cloudflare calls fail | Find at dash.cloudflare.com (right sidebar); add to `.env` then set `enabled = true` |
-| Codex free tier unverified | Unknown quota | Run `codex doctor`; confirm free-tier status; set `enabled = true` if free |
+| Codex disabled | Requires paid OPENAI_API_KEY | Re-enable only if a card-free free tier is confirmed |
 | Grok CLI free tier unverified | Unknown quota / training policy | Check xAI console; verify ToS before enabling |
 | Kiro training opt-out | Trains on data by default | Go to Settings > User > Application > Telemetry; uncheck Data Sharing |
 | Copilot Free quota unknown | Credit meter only in GitHub settings | Observe credit meter after a few calls; raise `rpd` from 5 if comfortable |
-| Gemini/Cloudflare/SambaNova disabled | `enabled = false` | Each needs account ID or further verification before enabling |
+| Gemini/Cloudflare disabled | `enabled = false` | Each needs account ID or further verification before enabling |
+| SambaNova disabled | HTTP 402 — payment required | Not a free tier; re-enable only if card-free tier is confirmed |
+| OpenRouter disabled | All :free models return null content | Re-enable when a working :free model is confirmed |
 
 ---
 
