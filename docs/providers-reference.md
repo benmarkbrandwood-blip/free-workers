@@ -1,5 +1,5 @@
 **Librarian type:** reference
-**Status:** Current as of 2026-12-05. Update when providers.toml changes.
+**Status:** Current as of 2026-12-06. Update when providers.toml changes.
 
 # Free Workers — Provider Reference
 
@@ -140,8 +140,9 @@ Groq's docs have a known ambiguity between Free and Developer plan tables.
 Free-tier accounts (< 10 credits purchased) get access to `:free`-suffixed
 model variants at no cost.
 
-**Free tier:** 50 requests/day, 20 RPM. Failed requests assumed to count toward
-the 50 (unverified). Verified 2026-12-05.
+**Current status:** Disabled (2026-12-06). All current `:free` models return null content (thinking-only response). Re-enable when a working `:free` model is confirmed.
+
+**Free tier (when re-enabled):** 50 requests/day, 20 RPM. Failed requests assumed to count toward the 50 (unverified). Verified 2026-12-05.
 
 **Data policy:** `trains_on_data = "unclear"` — depends on the underlying
 provider per model. Mitigation: keep the "free-model training" toggle OFF and
@@ -393,7 +394,7 @@ quota is confirmed.
 |---|---|---|---|
 | local_ollama | P0 | No | Only safe path for sensitive/private work |
 | groq | P1 | No | Verified; no training by contract |
-| openrouter_free | P1 | Unclear | Only with training toggle OFF |
+| openrouter_free | P1 | Unclear | Disabled — free models return null content; re-enable when working model confirmed |
 | cloudflare | P1 | No | Explicit policy; account ID confirmed |
 | kiro_cli | P1 | Yes (opt out) | Opt out first; 60-day abuse log regardless |
 | github_copilot_cli | P1 | Yes (opt out) | Opt out first |

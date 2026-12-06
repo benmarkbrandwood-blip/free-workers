@@ -10,7 +10,7 @@ Scope: Groq, Cerebras, OpenRouter (`:free` models), Mistral (free tier) and Goog
 |---|---|---|---|---|
 | Groq | Free plan: 1K requests/day and 200K tokens/day on `openai/gpt-oss-120b`, `openai/gpt-oss-20b` and `qwen/qwen3.8-27b` (30 RPM, 8K TPM) | **No** | **Yes, explicitly** | **Verified** |
 | Cerebras | **No free tier.** A one-time $5 trial credit, only after adding a payment method, expiring in 30 days | Not checked (dropped) | Not checked (dropped) | **Drop** |
-| OpenRouter `:free` | 50 requests/day and 20 RPM (accounts with under 10 credits bought) | **Unclear.** It depends on the provider and is controlled by an account toggle | **Yes** (API access is the service); bans multiple accounts used to get around limits | **Verified, with notes** |
+| OpenRouter `:free` | 50 requests/day and 20 RPM (accounts with under 10 credits bought) | **Unclear.** It depends on the provider and is controlled by an account toggle | **Yes** (API access is the service); bans multiple accounts used to get around limits | **Disabled (2026-12-06): free models return null content; re-enable when a working `:free` model is confirmed** |
 | Mistral | **No free API usage.** Free mode covers only Vibe and the Studio playground | Not checked (no API) | Not applicable | **Drop** |
 | Gemini API | A free tier exists for many models, but per-model daily limits for text models aren't published in the docs, only in AI Studio | **Yes** (and human review; Australia not exempt) | Yes, through the API; no getting around limits; "professional or business purposes, not for consumer use" | **Unverified: check before use**, public content only |
 
@@ -55,6 +55,8 @@ None of the five has terms that ban API automation as such. Cerebras and Mistral
 **Training and automation:** Not checked, because the provider fails the no-card rule.
 
 ## OpenRouter (`:free` models)
+
+> **Status (2026-12-06): Disabled.** All current free models return null content (thinking-only response with no usable text). The terms and quota research below remain valid — re-enable when a working `:free` model is confirmed.
 
 **Allowance (verified).**
 - Accounts that have bought fewer than 10 credits get 20 RPM and 50 RPD on free models.
@@ -134,6 +136,7 @@ note = "Docs prose conflicts with tab labels; confirm on console Limits page and
 
 [providers.openrouter_free]
 status = "verified"            # checked 2026-12-05
+enabled = false                # DISABLED: free models return null content; re-enable when a working :free model is confirmed
 billing = "none"
 base_url = "https://openrouter.ai/api/v1"
 model_suffix = ":free"
