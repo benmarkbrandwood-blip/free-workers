@@ -2,9 +2,11 @@
 
 from __future__ import annotations
 
+import json
 import os
 import time
 from dataclasses import dataclass
+from pathlib import Path
 
 from fw.api_client import ApiClient, FwError
 
@@ -56,6 +58,37 @@ def verify_providers(
             results.append(VerifyResult(name, "failed", None, str(e)[:100]))
 
     return results
+
+
+def save_verify_cache(
+    results: list[VerifyResult],
+    state_dir: Path | None = None,
+) -> Path:
+    """Persist ok-provider latencies to state/verify_cache.json."""
+    if state_dir is None:
+        state_dir = Path.cwd() / "state"
+    state_dir.mkdir(parents=True, exist_ok=True)
+    cache = {
+        r.provider: r.latency_ms
+        for r in results
+        if r.status == "ok" and r.latency_ms is not None
+    }
+    path = state_dir / "verify_cache.json"
+    path.write_text(json.dumps(cache, indent=2))
+    return path
+
+
+def load_verify_cache(state_dir: Path | None = None) -> dict:
+    """Load latency cache from state/verify_cache.json. Returns {} if absent."""
+    if state_dir is None:
+        state_dir = Path.cwd() / "state"
+    path = state_dir / "verify_cache.json"
+    if not path.exists():
+        return {}
+    try:
+        return json.loads(path.read_text())
+    except (json.JSONDecodeError, OSError):
+        return {}
 
 
 def _verify_cli(name: str, cfg: dict) -> VerifyResult:

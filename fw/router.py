@@ -48,6 +48,7 @@ def pick_providers(
     task: dict,
     providers: dict,
     tracker: QuotaTracker,
+    latency_cache: dict | None = None,
 ) -> list[str]:
     """
     Return an ordered list of provider names suitable for this task.
@@ -72,6 +73,7 @@ def pick_providers(
     sensitivity = task.get("sensitivity", "normal")
     task_level = _SENSITIVITY_LEVEL.get(sensitivity, 0)  # unknown → strictest
     prefer: list[str] = task.get("prefer", [])
+    only: str = task.get("only", "")
 
     candidates: list[str] = []
 
@@ -98,22 +100,57 @@ def pick_providers(
         candidates.append(name)
 
     # ------------------------------------------------------------------
-    # 6. Order: prefer list first, then config order
+    # 6. Apply "only" pin — if set, return exactly that provider or nothing.
     # ------------------------------------------------------------------
-    config_order = list(providers.keys())
+    if only:
+        return [only] if only in candidates else []
 
-    def _sort_key(name: str) -> tuple[int, int]:
-        try:
-            return (0, prefer.index(name))
-        except ValueError:
-            return (1, config_order.index(name) if name in config_order else 999)
+    # ------------------------------------------------------------------
+    # 7. Order: prefer list first, then score descending
+    # ------------------------------------------------------------------
+    preferred = [n for n in candidates if n in prefer]
+    preferred.sort(key=lambda n: prefer.index(n))
 
-    return sorted(candidates, key=_sort_key)
+    non_preferred = [n for n in candidates if n not in prefer]
+    non_preferred.sort(
+        key=lambda n: _score_provider(n, providers[n], tracker, latency_cache),
+        reverse=True,
+    )
+
+    return preferred + non_preferred
 
 
 # ---------------------------------------------------------------------------
 # Helpers
 # ---------------------------------------------------------------------------
+
+def _score_provider(
+    name: str,
+    cfg: dict,
+    tracker: QuotaTracker,
+    latency_cache: dict | None,
+) -> float:
+    """
+    Composite score in [0, 1]. Higher = more preferred.
+
+    quota_score  = remaining / effective  (1.0 if unlimited)
+    latency_score = max(0, 1 - ms/5000)  for API providers with cache data
+                  = 0.5                   otherwise (CLI or unknown latency)
+    score = 0.7 * quota_score + 0.3 * latency_score
+    """
+    remaining, effective = tracker.remaining(name, cfg)
+    quota_score = 1.0 if effective == 0 else (remaining / effective)
+
+    if cfg.get("kind") == "cli":
+        latency_score = 0.5
+    elif latency_cache and name in latency_cache:
+        ms = latency_cache[name]
+        latency_score = max(0.0, 1.0 - ms / 5000)
+    else:
+        latency_score = 0.5
+
+    return 0.7 * quota_score + 0.3 * latency_score
+
 
 def _task_prompt(task: dict) -> str:
     """Flatten task fields that could contain accidentally pasted secrets."""

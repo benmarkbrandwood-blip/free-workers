@@ -1,0 +1,6 @@
+{
+  "task": "docstrings",
+  "files": ["bench/cases/s5_filter_boilerplate/input.py"],
+  "sensitivity": "P2",
+  "validate": ["python -m py_compile bench/cases/s5_filter_boilerplate/input.py"]
+}

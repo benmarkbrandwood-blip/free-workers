@@ -1,6 +1,6 @@
 # Free Worker Functionality
 
-**Last verified:** 2026-12-06 · Stages 1–11 complete · 141/141 tests pass
+**Last verified:** 2026-12-06 · Stages 1–12 complete · 159/159 tests pass
 
 ---
 
@@ -261,6 +261,7 @@ COPILOT_GITHUB_TOKEN=...     # Copilot CLI
 ```
 state/                         # gitignored; default: ./state/
   usage.db                     # SQLite: quota counters (fw/quota.py)
+  verify_cache.json            # {provider: latency_ms} — written by fw verify
   runs/
     <run_id>.json              # RunResult dataclass as JSON
   patches/
@@ -300,10 +301,10 @@ CLI providers (Copilot, Kiro, Grok, Codex) are skipped unless `allow_scarce: tru
 | `fw/mcp_server.py` | ~100 | MCP server entry point, 5 tool functions |
 | `fw/cli.py` | ~230 | CLI entry point, 8 subcommands |
 | `fw/runner.py` | ~220 | Orchestration: route → call → validate → patch |
-| `fw/router.py` | ~118 | Provider selection, secret scan gate, quota gate |
+| `fw/router.py` | ~150 | Provider selection, secret scan gate, quota gate, `_score_provider()` (quota 0.7 + latency 0.3) |
 | `fw/api_client.py` | — | httpx HTTP client, retry/backoff, ChatResult |
 | `fw/cli_runner.py` | ~80 | CLI subprocess calls, command construction |
-| `fw/verify.py` | ~62 | Health check: 10-token probe per enabled API provider |
+| `fw/verify.py` | ~110 | Health check: 10-token probe per enabled API + CLI provider; `save_verify_cache` / `load_verify_cache` |
 | `fw/report.py` | ~75 | Aggregate run records: acceptance rate, tokens delegated |
 | `fw/tasks.py` | — | Message building, code block extraction |
 | `fw/patches.py` | ~64 | Diff storage, apply, discard |

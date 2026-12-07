@@ -105,8 +105,23 @@ def cmd_run(args: argparse.Namespace) -> None:
 
 def cmd_review(args: argparse.Namespace) -> None:
     from fw.patches import load_patch
+    from fw.runner import load_run
 
     state_dir = Path(args.state_dir) if args.state_dir else None
+    actual_state_dir = state_dir or Path.cwd() / "state"
+
+    try:
+        run = load_run(args.run_id, actual_state_dir)
+        if run.get("output_path"):
+            output_file = Path(run["output_path"])
+            if output_file.exists():
+                print(output_file.read_text(), end="")
+                return
+            print(f"fw: output file not found: {run['output_path']!r}", file=sys.stderr)
+            sys.exit(1)
+    except FileNotFoundError:
+        pass  # no run record — fall through to patch lookup
+
     try:
         diff = load_patch(args.run_id, state_dir)
         print(diff, end="")
@@ -130,6 +145,10 @@ def cmd_apply(args: argparse.Namespace) -> None:
         print(f"fw: run {args.run_id} has status {run['status']!r}, cannot apply", file=sys.stderr)
         sys.exit(1)
 
+    if run.get("output_path"):
+        print(f"fw: run {args.run_id} has text output — read with fw review; nothing to apply")
+        sys.exit(0)
+
     if not run["files"]:
         print(f"fw: run {args.run_id} has no files", file=sys.stderr)
         sys.exit(1)
@@ -148,7 +167,7 @@ def cmd_apply(args: argparse.Namespace) -> None:
 
 
 def cmd_verify(args: argparse.Namespace) -> None:
-    from fw.verify import verify_providers
+    from fw.verify import save_verify_cache, verify_providers
 
     providers = _load_providers()
     results = verify_providers(providers)
@@ -163,6 +182,8 @@ def cmd_verify(args: argparse.Namespace) -> None:
         print(col.format(r.provider, r.status, latency, r.note))
         if r.status == "failed":
             any_failed = True
+
+    save_verify_cache(results)
 
     if any_failed:
         sys.exit(1)
@@ -179,9 +200,55 @@ def cmd_discard(args: argparse.Namespace) -> None:
     if run_file.exists():
         run_data = json.loads(run_file.read_text())
         run_data["discarded_at"] = datetime.now(timezone.utc).isoformat()
+        reason = getattr(args, "reason", "")
+        if reason:
+            run_data["discard_reason"] = reason
         run_file.write_text(json.dumps(run_data, indent=2))
 
     print(f"discarded {args.run_id}")
+
+
+def cmd_bench(args: argparse.Namespace) -> None:
+    from fw.bench import list_cases, load_results, print_table, run_case, run_stage
+
+    if args.list:
+        cases = list_cases()
+        if not cases:
+            print("No bench cases found.")
+        else:
+            for c in cases:
+                print(c)
+        return
+
+    if args.results:
+        print_table(load_results())
+        return
+
+    running_batch = getattr(args, "all", False) or bool(args.stage)
+    if running_batch:
+        if not args.providers:
+            print("fw bench: --providers required", file=sys.stderr)
+            sys.exit(1)
+        provider_names = [p.strip() for p in args.providers.split(",")]
+        prefix = "" if getattr(args, "all", False) else args.stage
+        results = run_stage(prefix, provider_names)
+        if not results:
+            print(f"fw bench: no cases found for prefix {prefix!r}" if prefix else "fw bench: no cases found")
+        else:
+            print_table(results)
+        return
+
+    if not args.case_id:
+        print("fw bench: specify a case_id, --stage <prefix>, --all, --list, or --results", file=sys.stderr)
+        sys.exit(1)
+
+    if not args.providers:
+        print("fw bench: --providers required (e.g. --providers groq,local_ollama)", file=sys.stderr)
+        sys.exit(1)
+
+    provider_names = [p.strip() for p in args.providers.split(",")]
+    results = run_case(args.case_id, provider_names)
+    print_table(results)
 
 
 def cmd_dashboard(args: argparse.Namespace) -> None:
@@ -199,6 +266,42 @@ def cmd_install_desktop(args: argparse.Namespace) -> None:
     dest = Path(args.dest) if args.dest else None
     out = install_desktop(project_dir=project_dir, dest=dest)
     print(f"installed: {out}")
+
+
+def cmd_prompts(args: argparse.Namespace) -> None:
+    from fw.report import load_prompts_analysis
+
+    state_dir = Path(args.state_dir) if args.state_dir else None
+    analysis = load_prompts_analysis(state_dir)
+
+    if not analysis:
+        print("No discarded runs recorded yet.")
+        print("Use  fw discard --reason '...'  or  fw_discard(run_id, discard_reason='...')")
+        print("to record why output was rejected — patterns will appear here.")
+        return
+
+    has_reasons = any(a["reasons"] for a in analysis)
+    if not has_reasons:
+        print("Discards recorded but no reasons noted.")
+        print("Add reasons with  fw discard --reason '...'  to build up patterns.")
+        print()
+
+    print("Prompt Improvement Analysis")
+    print("=" * 44)
+
+    for a in analysis:
+        note_count = len(a["reasons"])
+        header = f"\n{a['task']}  —  {a['total_discards']} discard(s), {note_count} with note(s)"
+        print(header)
+        if a["reasons"]:
+            counts: dict[str, int] = {}
+            for r in a["reasons"]:
+                counts[r] = counts.get(r, 0) + 1
+            for reason, count in sorted(counts.items(), key=lambda x: x[1], reverse=True):
+                suffix = f"  ({count}×)" if count > 1 else ""
+                print(f"  · {reason}{suffix}")
+        else:
+            print("  (no reasons recorded for this task type)")
 
 
 def cmd_report(args: argparse.Namespace) -> None:
@@ -237,6 +340,25 @@ def cmd_report(args: argparse.Namespace) -> None:
         rate = int(100 * applied_total / ok_total)
         print(f"Acceptance rate: {rate}% ({applied_total}/{ok_total} ok runs applied, {discarded_total} discarded)")
 
+    if summary.by_task:
+        print()
+        col2 = "{:<26} {:>6} {:>5} {:>8} {:>10} {:>8} {:>12}"
+        print(col2.format("TASK TYPE", "TOTAL", "OK", "APPLIED", "DISCARDED", "PENDING", "ACCEPTANCE"))
+        print("-" * 80)
+        for t in summary.by_task:
+            rate = f"{t.acceptance_rate}%" if t.ok > 0 else "--"
+            print(col2.format(t.task[:25], t.total, t.ok, t.applied, t.discarded, t.pending, rate))
+
+    if summary.discard_reasons:
+        print()
+        print(f"Discard reasons ({len(summary.discard_reasons)} of {discarded_total} discards have notes):")
+        for d in summary.discard_reasons:
+            tag = f"  {d['run_id']}  [{d['provider']}]"
+            if d["task"]:
+                tag += f"  {d['task']}"
+            print(tag)
+            print(f"    → {d['reason']}")
+
 
 def main() -> None:
     parser = argparse.ArgumentParser(
@@ -262,6 +384,7 @@ def main() -> None:
 
     p_discard = sub.add_parser("discard", help="Discard a patch and its run record")
     p_discard.add_argument("run_id", help="Run ID to discard")
+    p_discard.add_argument("--reason", default="", help="Why the patch was discarded (recorded for fw report)")
     p_discard.add_argument("--state-dir", default=None, help="Override state directory")
 
     p_verify = sub.add_parser("verify", help="Send a test prompt to each enabled provider")
@@ -270,6 +393,9 @@ def main() -> None:
     p_report = sub.add_parser("report", help="Summarise runs: acceptance rate, tokens saved")
     p_report.add_argument("--state-dir", default=None, help="Override state directory")
 
+    p_prompts = sub.add_parser("prompts", help="Analyse discard reasons to improve task prompts")
+    p_prompts.add_argument("--state-dir", default=None, help="Override state directory")
+
     p_dashboard = sub.add_parser("dashboard", help="Open HTML dashboard in browser")
     p_dashboard.add_argument("--state-dir", default=None, help="Override state directory")
     p_dashboard.add_argument("--no-open", action="store_true", help="Write HTML but don't open browser")
@@ -277,6 +403,14 @@ def main() -> None:
     p_desktop = sub.add_parser("install-desktop", help="Install .desktop launcher entry")
     p_desktop.add_argument("--project-dir", default=None, help="Project root (default: cwd)")
     p_desktop.add_argument("--dest", default=None, help="Override destination .desktop path")
+
+    p_bench = sub.add_parser("bench", help="Run a benchmark case against providers")
+    p_bench.add_argument("case_id", nargs="?", default="", help="Bench case ID to run")
+    p_bench.add_argument("--providers", default="", help="Comma-separated provider names")
+    p_bench.add_argument("--stage", default="", metavar="PREFIX", help="Run all cases matching prefix (e.g. s3)")
+    p_bench.add_argument("--all", action="store_true", help="Run all available cases")
+    p_bench.add_argument("--list", action="store_true", help="List available bench cases")
+    p_bench.add_argument("--results", action="store_true", help="Show past bench results")
 
     args = parser.parse_args()
 
@@ -296,10 +430,14 @@ def main() -> None:
         cmd_verify(args)
     elif args.command == "report":
         cmd_report(args)
+    elif args.command == "prompts":
+        cmd_prompts(args)
     elif args.command == "dashboard":
         cmd_dashboard(args)
     elif args.command == "install-desktop":
         cmd_install_desktop(args)
+    elif args.command == "bench":
+        cmd_bench(args)
     else:
         parser.print_help()
 

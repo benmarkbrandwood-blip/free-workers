@@ -1,0 +1,20 @@
+[
+  {
+    "line": 13,
+    "severity": "error",
+    "message": "fetch_json silently returns None on any exception (bare 'pass'), so callers like get_field will raise AttributeError/TypeError instead of a meaningful error",
+    "quote": "    except Exception:\n        pass"
+  },
+  {
+    "line": 27,
+    "severity": "warning",
+    "message": "'raise ... from None' suppresses the original exception context, making the root cause harder to diagnose",
+    "quote": "raise RuntimeError(\"request failed\") from None"
+  },
+  {
+    "line": 32,
+    "severity": "error",
+    "message": "get_field calls fetch_json which may return None, causing an unhandled TypeError on 'data[key]' instead of a clear error",
+    "quote": "    return data[key]"
+  }
+]

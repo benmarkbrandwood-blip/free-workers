@@ -1,0 +1,6 @@
+{
+  "task": "audit_checklist",
+  "files": ["bench/cases/s6_bom_review/input.csv"],
+  "sensitivity": "P2",
+  "checklist": "1. Every component has a non-empty Value field.\n2. Every component has a non-empty Footprint field.\n3. No Reference Designator (Ref) appears more than once.\n4. Any component with Value=DNP must have a non-empty Notes field explaining why it is not populated."
+}

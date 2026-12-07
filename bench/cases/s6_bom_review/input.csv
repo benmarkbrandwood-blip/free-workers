@@ -1,0 +1,9 @@
+Ref,Value,Footprint,Quantity,Notes
+R1,10k,Resistor_SMD:R_0402,1,
+R2,100,Resistor_SMD:R_0402,1,
+R3,,Resistor_SMD:R_0402,1,
+C1,100nF,Capacitor_SMD:C_0402,1,
+C2,10uF,,1,
+U1,LM358,SOIC-8,1,
+U1,LM358,SOIC-8,1,
+D1,DNP,LED_SMD:LED_0402,1,

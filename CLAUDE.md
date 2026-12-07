@@ -21,15 +21,28 @@ The full plan and provider details are in `docs/free-workers-plan.md`.
 
 ## 2. Current Status
 
-**What works:** Stages 1–11 complete (2026-12-06). 141/141 tests pass.
-- `fw providers`, `fw status`, `fw run`, `fw review`, `fw apply`, `fw discard`, `fw verify`, `fw report`, `fw dashboard`, `fw install-desktop`
+**What works:** Stages 1–13 + Stage 0 (pre-flight) + Stage 1 (bench harness) complete (2026-12-06). 217/217 tests pass.
+- `fw providers`, `fw status`, `fw run`, `fw review`, `fw apply`, `fw discard`, `fw verify`, `fw report`, `fw prompts`, `fw dashboard`, `fw install-desktop`, `fw bench`
 - `ApiClient` (httpx, retry/backoff), `QuotaTracker` (SQLite, 90% safety margin)
 - Router with secret scan, privacy gates, quota gates; CLI providers always included (no allow_scarce gate)
-- `cli_runner.py` for Copilot, Kiro, Grok, Codex (single-attempt, `stdin=DEVNULL`)
+- `"only"` field in task schema: pins exactly one provider, no fallback
+- File-content secret scan in `run_task` (before any provider call)
+- CLI agents run in a throwaway temp dir (`cwd=tmpdir`) — cannot read repo files or `.env`
+- `summarise`/`alternatives` now return text output to `state/outputs/<run_id>.txt`; `fw review` displays it
+- `fw bench <case_id> --providers a,b`: runs `bench/cases/<case_id>/case.json`, saves to `bench/results/`, isolated from production `state/`; quota counted against production `state/usage.db` (real limits apply)
+- `cli_runner.py` for Copilot, Kiro, Grok, Codex (single-attempt, `stdin=DEVNULL`, isolated `cwd`)
 - MCP server (`python -m fw.mcp_server`) with 5 tools: `fw_run`, `fw_status`, `fw_review`, `fw_apply`, `fw_discard`
-- `fw verify` health-check probe (API + CLI); `fw report` aggregates run records (acceptance rate, tokens delegated)
+- `fw verify` health-check probe (API + CLI); `fw report` aggregates run records (acceptance rate, tokens delegated, task type breakdown)
 - `HealthTracker` circuit breaker: ban on AuthError/ModelError, cooldown on QuotaError/ConnectionError/ProviderError; MCP server uses a process-level singleton
-- `fw dashboard` — HTML dashboard with Chart.js pie/bar/line charts; `fw install-desktop` adds app launcher entry
+- `fw dashboard` — HTML dashboard with Chart.js; 5th chart: acceptance by task type
+- Smart routing: `_score_provider()` scores by quota headroom (0.7) + latency (0.3); `fw verify` saves `state/verify_cache.json`; `run_task` loads cache and passes to router
+- `fw_discard`/`fw discard --reason` records why output was rejected; `fw prompts` groups discard reasons by task type for prompt improvement
+- Task type analytics: `TaskTypeStats`, `by_task` in `ReportSummary`; `fw report` shows per-task acceptance rate table
+
+**Observed worker acceptance rates (2026-12-06):**
+- `docstrings`: 100% (1/1) — Groq, first-try, applied; tokens_out > tokens_in (expected — file grows with added docs)
+- `update doc` (exploratory, pre-instrumentation): 0% (0/4) — all discarded, no reasons recorded
+- **Stage 1 bench baseline (s1_docstrings, 2026-12-06):** 6/7 passed py_compile validation. Groq 2.2s, Gemini 2.5s, Cloudflare 7.1s, Kiro 10.9s, Copilot 13.3s, Grok 24.6s. local_ollama timed out.
 
 ---
 
@@ -53,9 +66,9 @@ free-workers/
     patches.py           # worktrees, diffs, apply, revert
     secrets_scan.py      # blocks prompts with keys or credentials
     verify.py            # fw verify — 10-token health check per API + CLI providers
-    report.py            # fw report — aggregate run records: acceptance rate, tokens
-    dashboard.py         # fw dashboard — HTML dashboard (Chart.js); fw install-desktop
-    cli.py               # fw run | review | apply | discard | status | verify | report | dashboard
+    report.py            # fw report — acceptance rate, tokens, task type breakdown; fw prompts analysis
+    dashboard.py         # fw dashboard — HTML dashboard (Chart.js, 5 charts); fw install-desktop
+    cli.py               # fw run | review | apply | discard | status | verify | report | prompts | dashboard
     mcp_server.py        # optional — 5 tools max
   state/                 # gitignored
   tests/
@@ -147,8 +160,11 @@ Use `fw_run` (MCP tool) or `fw run` (CLI) for small, single-file, checkable task
 5. `fw_discard(run_id)` — discard if the output is wrong.
 
 **Rules:**
+- **File size guideline: ≤ 100 lines for reliability.** Free models (confirmed on Groq) silently truncate output after ~80 lines for large files. Code files under 100 lines work reliably. For larger files: try once, then fall back to 100 lines if the output is truncated. CLI agents may handle larger files better than API providers — test before concluding a file is too large. The runner logs a warning for files > 100 lines.
+- Good targets: `docstrings` or `rename` on small code files (utils, single-purpose modules). Bad targets: docs, plans, large reference files, any file you would not read in one screen.
+- Always `fw_review` and check that the diff does not *remove* large sections — truncation looks like a large deletion, not an error.
 - If a worker fails twice, do the task yourself. Do not retry further.
 - Use scarce providers (Copilot, Kiro) at most once per session unless asked.
 - After applying, run `librarian index free-workers` to refresh the index.
-- Keep a one-line note per delegated run: task, provider, accepted or discarded.
+- Record discard reasons: `fw_discard(run_id, discard_reason="truncated — file too long")`. Patterns surface in `fw prompts`.
 - Do not commit unless asked.

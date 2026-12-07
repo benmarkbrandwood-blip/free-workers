@@ -1,0 +1,6 @@
+{
+  "pass": 4,
+  "fail": 2,
+  "anomaly": 1,
+  "missing_step": 1
+}

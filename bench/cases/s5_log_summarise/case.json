@@ -1,0 +1,5 @@
+{
+  "task": "log_summarise",
+  "files": ["bench/cases/s5_log_summarise/input.txt"],
+  "sensitivity": "P2"
+}

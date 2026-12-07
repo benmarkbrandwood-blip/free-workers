@@ -1,0 +1,253 @@
+"""Bench harness — evaluate worker providers against reference cases."""
+
+from __future__ import annotations
+
+import json
+import time
+from dataclasses import asdict, dataclass
+from datetime import datetime, timezone
+from pathlib import Path
+
+from fw.config import load_providers
+from fw.quota import QuotaTracker
+from fw.runner import run_task
+
+
+@dataclass
+class BenchResult:
+    case_id: str
+    provider: str
+    run_id: str
+    status: str            # ok | failed | refused | no_providers
+    validation_passed: bool
+    tokens_in: int
+    tokens_out: int
+    latency_ms: int
+    timestamp: str
+    error: str
+    precision: float | None = None
+    recall: float | None = None
+
+
+def _project_root() -> Path:
+    return Path(__file__).parent.parent
+
+
+def _cases_dir() -> Path:
+    return _project_root() / "bench" / "cases"
+
+
+def _bench_state_dir() -> Path:
+    return _project_root() / "bench" / "state"
+
+
+def _results_dir() -> Path:
+    return _project_root() / "bench" / "results"
+
+
+def list_cases() -> list[str]:
+    d = _cases_dir()
+    if not d.exists():
+        return []
+    return sorted(p.name for p in d.iterdir() if (p / "case.json").exists())
+
+
+def run_case(
+    case_id: str,
+    provider_names: list[str],
+) -> list[BenchResult]:
+    """Run case_id against each named provider. One call per provider.
+
+    Bench runs use bench/state/ so they don't appear in fw dashboard/report.
+    Quota is counted against the production usage.db — real limits apply.
+    Must be run from project root so validate path rewriting works.
+    """
+    case_path = _cases_dir() / case_id / "case.json"
+    task = json.loads(case_path.read_text())
+
+    providers = load_providers()
+    tracker = QuotaTracker()
+    state_dir = _bench_state_dir()
+    results: list[BenchResult] = []
+
+    for provider_name in provider_names:
+        task_copy = dict(task)
+        task_copy["only"] = provider_name
+
+        t_start = time.monotonic()
+        result = run_task(task_copy, providers, tracker, state_dir=state_dir)
+        latency_ms = int((time.monotonic() - t_start) * 1000)
+
+        precision = recall = None
+        ground_truth_path = _cases_dir() / case_id / "ground_truth.json"
+        if ground_truth_path.exists() and result.output_path:
+            try:
+                gt = json.loads(ground_truth_path.read_text())
+                output_data = json.loads(Path(result.output_path).read_text())
+                if isinstance(output_data, list) and isinstance(gt, list) and gt:
+                    if "line" in gt[0]:
+                        precision, recall = score_findings(output_data, gt)
+                    elif "quote" in gt[0]:
+                        source_text = ""
+                        files = task.get("files", [])
+                        if files:
+                            src = _project_root() / files[0]
+                            if src.exists():
+                                source_text = src.read_text()
+                        if source_text:
+                            precision, recall = score_quotes(output_data, source_text, gt)
+            except Exception:
+                pass
+
+        br = BenchResult(
+            case_id=case_id,
+            provider=provider_name,
+            run_id=result.run_id,
+            status=result.status,
+            validation_passed=result.validation_passed,
+            tokens_in=result.tokens_in,
+            tokens_out=result.tokens_out,
+            latency_ms=latency_ms,
+            timestamp=datetime.now(timezone.utc).isoformat(),
+            error=result.error,
+            precision=precision,
+            recall=recall,
+        )
+        results.append(br)
+        _save_result(br)
+
+    return results
+
+
+def score_quotes(
+    output_data: list[dict],
+    source_text: str,
+    ground_truth: list[dict],
+) -> tuple[float, float]:
+    """Return (precision, recall) by checking quote fields against source_text.
+
+    precision = fraction of output items whose quote is a verbatim substring of source_text
+    recall    = fraction of ground_truth quotes matched by any output item's quote
+                (match: either quote is a substring of the other, handling minor trimming)
+    """
+    if output_data:
+        verbatim = sum(
+            1 for item in output_data
+            if item.get("quote") and item["quote"] in source_text
+        )
+        precision = verbatim / len(output_data)
+    else:
+        precision = 1.0
+
+    if not ground_truth:
+        return (precision, 1.0)
+
+    matched = 0
+    for gt_item in ground_truth:
+        gt_quote = gt_item.get("quote", "").strip()
+        if not gt_quote:
+            matched += 1
+            continue
+        for out_item in output_data:
+            out_quote = out_item.get("quote", "").strip()
+            if out_quote and (gt_quote in out_quote or out_quote in gt_quote):
+                matched += 1
+                break
+    recall = matched / len(ground_truth)
+    return (precision, recall)
+
+
+def score_findings(
+    findings: list[dict],
+    ground_truth: list[dict],
+    line_tol: int = 3,
+) -> tuple[float, float]:
+    """Return (precision, recall) by matching findings to ground_truth by line ±tol."""
+    if not ground_truth:
+        return (1.0, 1.0)
+    matched_gt: set[int] = set()
+    true_positives = 0
+    for f in findings:
+        f_line = f.get("line")
+        for i, gt in enumerate(ground_truth):
+            if i in matched_gt:
+                continue
+            gt_line = gt.get("line")
+            if f_line is not None and gt_line is not None and abs(f_line - gt_line) <= line_tol:
+                matched_gt.add(i)
+                true_positives += 1
+                break
+    precision = true_positives / len(findings) if findings else 1.0
+    recall = true_positives / len(ground_truth)
+    return (precision, recall)
+
+
+def run_stage(
+    stage_prefix: str,
+    provider_names: list[str],
+) -> list[BenchResult]:
+    """Run all cases whose IDs start with stage_prefix against each provider.
+
+    Pass stage_prefix="" to run all available cases.
+    Prints progress as each case starts.
+    """
+    cases = [c for c in list_cases() if c.startswith(stage_prefix)]
+    all_results: list[BenchResult] = []
+    for case_id in cases:
+        print(f"  running {case_id} ...")
+        all_results.extend(run_case(case_id, provider_names))
+    return all_results
+
+
+def _save_result(br: BenchResult) -> None:
+    rd = _results_dir()
+    rd.mkdir(parents=True, exist_ok=True)
+    today = datetime.now(timezone.utc).strftime("%Y-%m-%d")
+    path = rd / f"{today}.jsonl"
+    with path.open("a") as f:
+        f.write(json.dumps(asdict(br)) + "\n")
+
+
+def load_results(results_dir: Path | None = None) -> list[BenchResult]:
+    rd = results_dir or _results_dir()
+    if not rd.exists():
+        return []
+    rows: list[BenchResult] = []
+    for p in sorted(rd.glob("*.jsonl")):
+        for line in p.read_text().splitlines():
+            line = line.strip()
+            if line:
+                data = json.loads(line)
+                data.setdefault("precision", None)
+                data.setdefault("recall", None)
+                rows.append(BenchResult(**data))
+    return rows
+
+
+def print_table(results: list[BenchResult]) -> None:
+    if not results:
+        print("No bench results.")
+        return
+    has_scores = any(r.precision is not None or r.recall is not None for r in results)
+    if has_scores:
+        col = "{:<20} {:<24} {:<12} {:<6} {:>9} {:>10} {:>10} {:>7} {:>7}"
+        print(col.format("CASE", "PROVIDER", "STATUS", "VALID", "TOK_IN", "TOK_OUT", "MS", "PREC", "REC"))
+        print("-" * 111)
+        for r in results:
+            valid = "yes" if r.validation_passed else "no"
+            prec = f"{r.precision:.2f}" if r.precision is not None else "-"
+            rec = f"{r.recall:.2f}" if r.recall is not None else "-"
+            print(col.format(
+                r.case_id[:19], r.provider[:23], r.status[:11], valid,
+                r.tokens_in, r.tokens_out, r.latency_ms, prec, rec,
+            ))
+    else:
+        col = "{:<20} {:<24} {:<12} {:<6} {:>9} {:>10} {:>10}"
+        print(col.format("CASE", "PROVIDER", "STATUS", "VALID", "TOK_IN", "TOK_OUT", "MS"))
+        print("-" * 95)
+        for r in results:
+            valid = "yes" if r.validation_passed else "no"
+            print(col.format(
+                r.case_id[:19], r.provider[:23], r.status[:11], valid,
+                r.tokens_in, r.tokens_out, r.latency_ms,
+            ))

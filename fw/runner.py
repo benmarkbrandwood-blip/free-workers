@@ -11,7 +11,7 @@ from __future__ import annotations
 import json
 import logging
 import tempfile
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, field
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -22,7 +22,8 @@ from fw.health import HealthTracker
 from fw.patches import make_patch
 from fw.quota import QuotaTracker
 from fw.router import SecretDetectedError, pick_providers
-from fw.tasks import build_messages, extract_code
+from fw.secrets_scan import find_secrets
+from fw.tasks import build_messages, extract_code, extract_json, get_output_kind
 from fw.validate import validate_commands
 
 log = logging.getLogger("fw.runner")
@@ -40,6 +41,7 @@ class RunResult:
     tokens_in: int
     tokens_out: int
     error: str
+    output_path: str | None = None  # for text/json output kinds (summarise, alternatives)
 
 
 def run_task(
@@ -56,14 +58,19 @@ def run_task(
     if state_dir is None:
         state_dir = Path.cwd() / "state"
 
+    _now = datetime.now(timezone.utc)
     run_id = (
-        datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S")
+        _now.strftime("%Y%m%dT%H%M%S")
+        + f"{_now.microsecond // 1000:03d}"
         + "_" + task.get("task", "task")
     )
     files = task.get("files", [])
 
+    from fw.verify import load_verify_cache
+    latency_cache = load_verify_cache(state_dir)
+
     try:
-        candidates = pick_providers(task, providers, tracker)
+        candidates = pick_providers(task, providers, tracker, latency_cache=latency_cache)
     except SecretDetectedError as e:
         return _done(RunResult(
             run_id=run_id, provider=None, status="refused",
@@ -84,6 +91,28 @@ def run_task(
     original_content = file_path.read_text() if file_path and file_path.exists() else ""
     allow_prefixes = _load_allow_prefixes()
 
+    if original_content:
+        # Scan file contents before sending to any provider.
+        # (router.py already scans task fields; file body is the remaining gap.)
+        matched = find_secrets(original_content)
+        if matched:
+            return _done(RunResult(
+                run_id=run_id, provider=None, status="refused",
+                files=files, patch_path=None,
+                validation_passed=False, validation_output="",
+                tokens_in=0, tokens_out=0,
+                error=f"fw: secret in file contents ({', '.join(matched)}) — task refused",
+            ), state_dir)
+
+        line_count = original_content.count("\n") + 1
+        if line_count > 100:
+            log.warning(
+                "file is %d lines — free models truncate at ~80 lines; "
+                "consider splitting the task or doing it directly",
+                line_count,
+            )
+
+    output_kind = get_output_kind(task.get("task", "docstrings"))
     last_error = ""
 
     for provider_name in candidates:
@@ -109,6 +138,32 @@ def run_task(
                 continue
 
             tracker.record(provider_name, chat_result.tokens_in, chat_result.tokens_out)
+
+            if output_kind == "text":
+                output_path = _save_text_output(run_id, chat_result.text, state_dir)
+                return _done(RunResult(
+                    run_id=run_id, provider=provider_name, status="ok",
+                    files=files, patch_path=None,
+                    validation_passed=True, validation_output="",
+                    tokens_in=0, tokens_out=0, error="",
+                    output_path=str(output_path),
+                ), state_dir)
+
+            if output_kind == "json":
+                findings = extract_json(chat_result.text)
+                if findings is None:
+                    last_error = "no JSON block in response"
+                    log.warning("%s: %s", provider_name, last_error)
+                    continue
+                output_path = _save_json_output(run_id, findings, state_dir)
+                return _done(RunResult(
+                    run_id=run_id, provider=provider_name, status="ok",
+                    files=files, patch_path=None,
+                    validation_passed=True, validation_output="",
+                    tokens_in=0, tokens_out=0, error="",
+                    output_path=str(output_path),
+                ), state_dir)
+
             patched = extract_code(chat_result.text)
             if patched is None:
                 last_error = "no code block in response"
@@ -139,12 +194,16 @@ def run_task(
         for attempt in range(2):
             messages = build_messages(task, original_content)
             if attempt > 0 and last_response_text:
+                _fmt = {
+                    "json": "a fenced JSON block",
+                    "text": "plain text",
+                }.get(output_kind, "a fenced code block")
                 messages.append({"role": "assistant", "content": last_response_text})
                 messages.append({
                     "role": "user",
                     "content": (
                         f"The previous output failed validation: {last_error}\n"
-                        "Please fix it and output only a fenced code block."
+                        f"Please fix it and output only {_fmt}."
                     ),
                 })
 
@@ -164,6 +223,34 @@ def run_task(
 
             tracker.record(provider_name, chat_result.tokens_in, chat_result.tokens_out)
             last_response_text = chat_result.text
+
+            if output_kind == "text":
+                output_path = _save_text_output(run_id, chat_result.text, state_dir)
+                return _done(RunResult(
+                    run_id=run_id, provider=provider_name, status="ok",
+                    files=files, patch_path=None,
+                    validation_passed=True, validation_output="",
+                    tokens_in=chat_result.tokens_in, tokens_out=chat_result.tokens_out,
+                    error="",
+                    output_path=str(output_path),
+                ), state_dir)
+
+            if output_kind == "json":
+                findings = extract_json(chat_result.text)
+                if findings is None:
+                    last_error = "no JSON block in response"
+                    log.warning("%s attempt %d: %s", provider_name, attempt + 1, last_error)
+                    last_response_text = chat_result.text
+                    continue
+                output_path = _save_json_output(run_id, findings, state_dir)
+                return _done(RunResult(
+                    run_id=run_id, provider=provider_name, status="ok",
+                    files=files, patch_path=None,
+                    validation_passed=True, validation_output="",
+                    tokens_in=chat_result.tokens_in, tokens_out=chat_result.tokens_out,
+                    error="",
+                    output_path=str(output_path),
+                ), state_dir)
 
             patched = extract_code(chat_result.text)
             if patched is None:
@@ -218,6 +305,22 @@ def _done(result: RunResult, state_dir: Path) -> RunResult:
     return result
 
 
+def _save_json_output(run_id: str, data: list | dict, state_dir: Path) -> Path:
+    outputs_dir = state_dir / "outputs"
+    outputs_dir.mkdir(parents=True, exist_ok=True)
+    path = outputs_dir / f"{run_id}.json"
+    path.write_text(json.dumps(data, indent=2))
+    return path
+
+
+def _save_text_output(run_id: str, text: str, state_dir: Path) -> Path:
+    outputs_dir = state_dir / "outputs"
+    outputs_dir.mkdir(parents=True, exist_ok=True)
+    path = outputs_dir / f"{run_id}.txt"
+    path.write_text(text)
+    return path
+
+
 def _validate(
     task: dict,
     file_path: Path | None,
@@ -234,10 +337,14 @@ def _validate(
         tmp = Path(f.name)
 
     try:
-        rewritten = [
-            _rewrite_cmd(cmd, file_path, tmp) if file_path else cmd
-            for cmd in cmds
-        ]
+        rewritten = []
+        for cmd in cmds:
+            if "{output}" in cmd:
+                rewritten.append(cmd.replace("{output}", str(tmp)))
+            elif file_path:
+                rewritten.append(_rewrite_cmd(cmd, file_path, tmp))
+            else:
+                rewritten.append(cmd)
         return validate_commands(rewritten, allow_prefixes)
     finally:
         tmp.unlink(missing_ok=True)

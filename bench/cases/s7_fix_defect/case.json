@@ -1,0 +1,7 @@
+{
+  "task": "fix_defect",
+  "files": ["bench/cases/s3_seeded_review/input.py"],
+  "sensitivity": "P2",
+  "instructions": "Line 141 of this MCTS implementation contains a logic error in the UCT exploration term. Fix it and output only the corrected Python file.",
+  "validate": ["python -m py_compile {output}"]
+}

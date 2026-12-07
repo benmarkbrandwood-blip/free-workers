@@ -1,0 +1,7 @@
+{
+  "task": "rc_filter",
+  "files": [],
+  "sensitivity": "P2",
+  "instructions": "Write a self-contained Python script (standard library only — no numpy, no scipy) that:\n1. Defines the target cutoff frequency: f_c = 1000  # Hz\n2. Selects the nearest E24-series resistor value for R (starting from R_ideal = 10000 ohms).\n3. Computes C from the RC formula: C = 1 / (2 * pi * f_c * R), then selects the nearest E12-series capacitor value.\n4. Prints R, C, and the actual cutoff frequency achieved.\nOutput only the Python script. No explanation.",
+  "validate": ["python -m py_compile {output}"]
+}

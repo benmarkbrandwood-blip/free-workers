@@ -1,0 +1,7 @@
+{
+  "task": "add_option",
+  "files": ["bench/cases/s7_add_option/input.py"],
+  "sensitivity": "P2",
+  "instructions": "Add a --count-only flag to the CLI. When set, suppress the per-line output and print only the summary line (total matches and file count). Output only the patched Python script.",
+  "validate": ["python -m py_compile {output}"]
+}

@@ -24,6 +24,7 @@ def build_dashboard_data(state_dir: Path | None = None) -> dict:
         return _empty_data()
 
     by_provider: dict[str, dict] = {}
+    by_task: dict[str, dict] = {}
     outcomes = {"applied": 0, "discarded": 0, "pending": 0, "failed": 0, "refused": 0}
     timeline: dict[str, int] = {}
     task_types: dict[str, int] = {}
@@ -41,6 +42,7 @@ def build_dashboard_data(state_dir: Path | None = None) -> dict:
         status = data.get("status", "")
         tokens_in = data.get("tokens_in") or 0
         tokens_out = data.get("tokens_out") or 0
+        task_type = run_id[16:].replace("_", " ") if len(run_id) > 16 else "task"
 
         if provider not in by_provider:
             by_provider[provider] = {
@@ -48,24 +50,36 @@ def build_dashboard_data(state_dir: Path | None = None) -> dict:
                 "applied": 0, "discarded": 0, "pending": 0,
                 "tokens_in": 0, "tokens_out": 0,
             }
+        if task_type not in by_task:
+            by_task[task_type] = {
+                "task": task_type, "total": 0, "ok": 0, "failed": 0,
+                "applied": 0, "discarded": 0, "pending": 0,
+            }
         p = by_provider[provider]
+        bt = by_task[task_type]
         p["total"] += 1
+        bt["total"] += 1
         p["tokens_in"] += tokens_in
         p["tokens_out"] += tokens_out
 
         if status == "ok":
             p["ok"] += 1
+            bt["ok"] += 1
             if data.get("applied_at"):
                 p["applied"] += 1
+                bt["applied"] += 1
                 outcomes["applied"] += 1
             elif data.get("discarded_at"):
                 p["discarded"] += 1
+                bt["discarded"] += 1
                 outcomes["discarded"] += 1
             else:
                 p["pending"] += 1
+                bt["pending"] += 1
                 outcomes["pending"] += 1
         elif status == "failed":
             p["failed"] += 1
+            bt["failed"] += 1
             outcomes["failed"] += 1
         else:
             outcomes["refused"] += 1
@@ -82,8 +96,6 @@ def build_dashboard_data(state_dir: Path | None = None) -> dict:
             date_key = date_str
         timeline[date_key] = timeline.get(date_key, 0) + 1
 
-        # Task type: run_id is YYYYMMDDTHHMMSS_task_name (timestamp = 15 chars + "_")
-        task_type = run_id[16:].replace("_", " ") if len(run_id) > 16 else "task"
         task_types[task_type] = task_types.get(task_type, 0) + 1
 
     total_runs = sum(p["total"] for p in by_provider.values())
@@ -104,6 +116,7 @@ def build_dashboard_data(state_dir: Path | None = None) -> dict:
             [{"name": k, "count": v} for k, v in task_types.items()],
             key=lambda x: x["count"], reverse=True,
         )[:10],
+        "by_task": sorted(by_task.values(), key=lambda x: x["total"], reverse=True)[:10],
     }
 
 
@@ -119,6 +132,7 @@ def _empty_data() -> dict:
         "outcomes": {"applied": 0, "discarded": 0, "pending": 0, "failed": 0, "refused": 0},
         "timeline": [],
         "task_types": [],
+        "by_task": [],
     }
 
 
@@ -257,6 +271,10 @@ _HTML_TEMPLATE = Template(
     <div class="chart-title">Daily Runs</div>
     <canvas id="chartTimeline"></canvas>
   </div>
+  <div class="chart-card">
+    <div class="chart-title">Acceptance by Task Type</div>
+    <canvas id="chartTaskTypes"></canvas>
+  </div>
 </div>
 
 <div class="footer">Free Workers &middot; $generated_at</div>
@@ -335,6 +353,24 @@ new Chart(document.getElementById('chartTimeline'), {
   options: {
     scales: { y: { beginAtZero: true } },
     plugins: { legend: { display: false } }
+  }
+});
+
+const byTask = DATA.by_task;
+new Chart(document.getElementById('chartTaskTypes'), {
+  type: 'bar',
+  data: {
+    labels: byTask.map(function(t) { return t.task; }),
+    datasets: [
+      { label: 'Applied', data: byTask.map(function(t) { return t.applied; }), backgroundColor: '#22c55e', borderRadius: 3 },
+      { label: 'Discarded', data: byTask.map(function(t) { return t.discarded; }), backgroundColor: '#ef4444', borderRadius: 3 },
+      { label: 'Pending', data: byTask.map(function(t) { return t.pending; }), backgroundColor: '#f59e0b', borderRadius: 3 },
+      { label: 'Failed', data: byTask.map(function(t) { return t.failed; }), backgroundColor: '#6366f1', borderRadius: 3 },
+    ]
+  },
+  options: {
+    scales: { x: { stacked: true }, y: { stacked: true, beginAtZero: true } },
+    plugins: { legend: { position: 'top', labels: { boxWidth: 12 } } }
   }
 });
 </script>

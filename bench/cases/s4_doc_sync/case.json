@@ -1,0 +1,7 @@
+{
+  "task": "doc_sync",
+  "files": ["bench/cases/s4_doc_sync/input.md"],
+  "sensitivity": "P2",
+  "section": "Supported Providers",
+  "changes": "Gemini has now been verified and enabled. It uses the gemini-1.5-flash model, 1500 req/day, 15 req/min, P2 only. Add it to the Supported Providers list."
+}

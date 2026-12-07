@@ -1,0 +1,6 @@
+{
+  "task": "claim_check",
+  "files": ["bench/cases/s4_claim_check/input.txt"],
+  "sensitivity": "P2",
+  "claim": "SambaNova is a fully supported free-tier provider in Free Workers."
+}

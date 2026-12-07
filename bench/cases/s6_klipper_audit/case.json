@@ -1,0 +1,6 @@
+{
+  "task": "audit_checklist",
+  "files": ["bench/cases/s6_klipper_audit/input.cfg"],
+  "sensitivity": "P2",
+  "checklist": "1. No section header (e.g. [extruder]) appears more than once in the config.\n2. No unrecognised keys appear inside any section (keys not in the standard Klipper reference for that section type).\n3. Every heater referenced in a [verify_heater <name>] block has a matching heater section present in the config."
+}

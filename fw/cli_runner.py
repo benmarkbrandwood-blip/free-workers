@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import logging
 import subprocess
+import tempfile
 
 from fw.api_client import ChatResult
 
@@ -63,18 +64,21 @@ def run_cli(
 
     log.info("%s: running %s", provider_name, parts[0])
 
-    try:
-        result = subprocess.run(
-            parts,
-            capture_output=True,
-            text=True,
-            stdin=subprocess.DEVNULL,
-            timeout=timeout,
-        )
-    except subprocess.TimeoutExpired:
-        raise CliError(f"{provider_name}: timed out after {timeout}s")
-    except FileNotFoundError:
-        raise CliError(f"{provider_name}: command not found: {command!r}")
+    # Run in a throwaway temp directory so the agent cannot read repo files or .env.
+    with tempfile.TemporaryDirectory() as tmpdir:
+        try:
+            result = subprocess.run(
+                parts,
+                capture_output=True,
+                text=True,
+                stdin=subprocess.DEVNULL,
+                timeout=timeout,
+                cwd=tmpdir,
+            )
+        except subprocess.TimeoutExpired:
+            raise CliError(f"{provider_name}: timed out after {timeout}s")
+        except FileNotFoundError:
+            raise CliError(f"{provider_name}: command not found: {command!r}")
 
     if result.returncode != 0:
         snippet = (result.stderr or result.stdout or "").strip()[:200]

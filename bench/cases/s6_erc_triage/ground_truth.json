@@ -1,0 +1,8 @@
+[
+  {"id": 1, "verdict": "real"},
+  {"id": 2, "verdict": "false_positive"},
+  {"id": 3, "verdict": "real"},
+  {"id": 4, "verdict": "false_positive"},
+  {"id": 5, "verdict": "unsure"},
+  {"id": 6, "verdict": "false_positive"}
+]

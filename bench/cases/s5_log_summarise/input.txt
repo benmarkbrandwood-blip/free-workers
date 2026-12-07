@@ -1,0 +1,14 @@
+2026-12-08T09:00:00 [INFO] Test session started. Device: ECG_DEV_001. Firmware: v1.4.2
+2026-12-08T09:00:01 [STEP 1] Initialise ADC
+2026-12-08T09:00:02 [PASS] STEP 1 — ADC initialisation OK. Gain: 4x, resolution: 24-bit
+2026-12-08T09:00:03 [STEP 2] Set sampling rate to 500 Hz
+2026-12-08T09:00:04 [PASS] STEP 2 — Sampling rate confirmed: 500 Hz (actual: 499.97 Hz)
+2026-12-08T09:00:05 [STEP 3] Acquire 60-second baseline
+2026-12-08T09:00:47 [ANOMALY] Sensor reading out of range: 102.3 mV (expected max 100.0 mV). Continuing.
+2026-12-08T09:01:08 [PASS] STEP 3 — Baseline acquired. Mean: 0.012 V, RMS: 0.014 V
+2026-12-08T09:01:09 [STEP 4] Apply 50 Hz notch filter
+2026-12-08T09:01:10 [PASS] STEP 4 — Notch filter applied. Residual 50 Hz component: -48 dB
+2026-12-08T09:01:11 [STEP 5] Apply bandpass filter (0.5-40 Hz)
+2026-12-08T09:01:12 [FAIL] STEP 5 — Bandpass output RMS below threshold: 0.003 V (minimum: 0.010 V)
+2026-12-08T09:01:14 [FAIL] STEP 7 — Heart rate out of range: 142 BPM (expected 50-100 BPM)
+2026-12-08T09:01:15 [INFO] Test session ended. Duration: 75 s

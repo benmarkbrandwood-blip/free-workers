@@ -1,0 +1,6 @@
+{
+  "task": "triage",
+  "files": [],
+  "sensitivity": "P2",
+  "items": "1. Pin 3 of U1 (GPIO_OUT) is unconnected — no net assigned.\n2. Net /VCC missing PWR_FLAG — power rail has no PWR_FLAG symbol.\n3. R4 (pull-up resistor on SDA) has no driver — net /SDA driven only by passive.\n4. Net /GND missing PWR_FLAG — power rail has no PWR_FLAG symbol.\n5. D2 (TVS diode, pin A) marked NC — no connection flag placed but pin is listed as passive.\n6. Component Q3 is a simulation-only spice model (NMOS_SPICE) — not a real footprint."
+}

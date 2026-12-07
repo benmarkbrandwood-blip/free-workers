@@ -1,0 +1,6 @@
+{
+  "task": "tests_draft",
+  "files": ["bench/cases/s2_tests_draft/input.py"],
+  "sensitivity": "P2",
+  "validate": ["python -m py_compile bench/cases/s2_tests_draft/input.py"]
+}

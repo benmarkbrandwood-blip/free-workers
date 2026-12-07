@@ -50,6 +50,11 @@ def fw_run(task_json: str) -> str:
     result = run_task(task, providers, tracker, state_dir=_state_dir(), health=_health)
 
     if result.status == "ok":
+        if result.output_path:
+            return (
+                f"ok  run_id={result.run_id}  provider={result.provider}\n"
+                f"output: {result.output_path}"
+            )
         return (
             f"ok  run_id={result.run_id}  provider={result.provider}\n"
             f"patch: {result.patch_path}"
@@ -86,15 +91,28 @@ def fw_status() -> str:
 
 
 @mcp.tool(description=(
-    "Return the unified diff for a completed run. "
-    "Read this before deciding whether to call fw_apply."
+    "Return the unified diff for a completed run, or the text output for "
+    "summarise/alternatives tasks. Read this before deciding whether to call fw_apply."
 ))
 def fw_review(run_id: str) -> str:
-    """Return the diff for a run."""
+    """Return the diff (code tasks) or text output (text tasks) for a run."""
+    from fw.runner import load_run
+
     from fw.patches import load_patch
 
+    state_dir = _state_dir()
     try:
-        return load_patch(run_id, _state_dir())
+        run = load_run(run_id, state_dir)
+        if run.get("output_path"):
+            output_file = Path(run["output_path"])
+            if output_file.exists():
+                return output_file.read_text()
+            return f"error: output file not found: {run['output_path']!r}"
+    except FileNotFoundError:
+        pass  # no run record — fall through to patch lookup
+
+    try:
+        return load_patch(run_id, state_dir)
     except FileNotFoundError:
         return f"error: no patch found for run {run_id!r}"
 
@@ -116,6 +134,9 @@ def fw_apply(run_id: str) -> str:
     if run["status"] != "ok":
         return f"error: run {run_id} has status {run['status']!r}, cannot apply"
 
+    if run.get("output_path"):
+        return f"run {run_id} has text output — read with fw_review; nothing to apply to a file"
+
     if not run["files"]:
         return f"error: run {run_id} has no files"
 
@@ -132,8 +153,13 @@ def fw_apply(run_id: str) -> str:
     return f"applied {run_id} → {file_path}"
 
 
-@mcp.tool(description="Discard a patch and stamp discarded_at on the run record.")
-def fw_discard(run_id: str) -> str:
+@mcp.tool(description=(
+    "Discard a patch and stamp discarded_at on the run record. "
+    "Pass discard_reason to record why (e.g. 'wrong variable names', "
+    "'missed edge case', 'hallucinated imports'). Reasons are surfaced "
+    "by fw report to identify patterns worth fixing in prompts or task types."
+))
+def fw_discard(run_id: str, discard_reason: str = "") -> str:
     """Discard a patch and stamp discarded_at on the run record."""
     from fw.patches import discard_patch
 
@@ -144,6 +170,8 @@ def fw_discard(run_id: str) -> str:
         try:
             run = json.loads(run_file.read_text())
             run["discarded_at"] = datetime.now(timezone.utc).isoformat()
+            if discard_reason:
+                run["discard_reason"] = discard_reason
             run_file.write_text(json.dumps(run, indent=2))
         except Exception:
             pass

@@ -1,0 +1,8 @@
+{
+  "task": "rename",
+  "from_name": "clamp",
+  "to_name": "clip",
+  "files": ["bench/cases/s2_rename/input.py"],
+  "sensitivity": "P2",
+  "validate": ["python -m py_compile bench/cases/s2_rename/input.py"]
+}

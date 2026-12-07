@@ -1,0 +1,27 @@
+[
+  {
+    "type": "decision",
+    "statement": "Use 90% safety margin on provider quotas",
+    "quote": "Use a 90% safety margin on all provider quotas rather than 100%."
+  },
+  {
+    "type": "constraint",
+    "statement": "P0 tasks must only run on local providers",
+    "quote": "P0 tasks must only run on local providers."
+  },
+  {
+    "type": "decision",
+    "statement": "CLI agents run in a throwaway temp directory",
+    "quote": "CLI agents (Copilot, Kiro, Grok, Codex) run in a throwaway temp\ndirectory."
+  },
+  {
+    "type": "constraint",
+    "statement": "Project must never cost money",
+    "quote": "This project must never cost money."
+  },
+  {
+    "type": "open_issue",
+    "statement": "Chunking for large documents not yet implemented",
+    "quote": "A chunking strategy for large inputs is\nnot yet implemented and is deferred."
+  }
+]

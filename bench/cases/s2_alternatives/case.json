@@ -1,0 +1,7 @@
+{
+  "task": "alternatives",
+  "description": "naming a Python function that checks whether a numeric value falls within a closed interval [lo, hi]",
+  "files": [],
+  "sensitivity": "P2",
+  "validate": []
+}

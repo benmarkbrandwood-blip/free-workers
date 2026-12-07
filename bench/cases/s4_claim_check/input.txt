@@ -1,0 +1,22 @@
+Free Workers — Quota and Billing Rules
+
+All providers used in Free Workers must have billing = "none" in the
+configuration. The router enforces this at every call: if a provider's billing
+field is not "none", the call is refused before any network request is made.
+
+Provider-level quotas are tracked in a SQLite database at state/usage.db.
+The quota tracker enforces a 90% safety margin — calls stop at 90% of the
+declared daily and per-minute limits, not at 100%.
+
+Groq's free tier offers 1000 requests per day and 30 requests per minute on
+the llama3-8b-8192 model. These limits are set in config/providers.toml and
+are not automatically refreshed; they must be manually updated if Groq changes
+its free tier terms.
+
+SambaNova returned HTTP 402 on the first call attempt and has been disabled.
+It is not a free tier. It must not be re-enabled unless a card-free free tier
+is confirmed in writing.
+
+OpenRouter was tested with several :free model variants. All returned null
+content in the response body. It has been disabled until a working :free model
+is confirmed.

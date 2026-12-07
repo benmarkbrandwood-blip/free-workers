@@ -1,0 +1,7 @@
+{
+  "task": "audit_checklist",
+  "files": ["bench/cases/s3_config_drift/input.txt"],
+  "sensitivity": "P2",
+  "validate": [],
+  "checklist": "1. All enabled providers have billing=none\n2. No enabled provider has status=blocked\n3. Providers that train on data are marked max_privacy=P2 or higher (not P1 without opt-out note)\n4. Each disabled provider has a documented reason\n5. gemini_free rpd is set to a non-zero value before use\n6. cloudflare requires CLOUDFLARE_ACCOUNT_ID to be set in environment"
+}

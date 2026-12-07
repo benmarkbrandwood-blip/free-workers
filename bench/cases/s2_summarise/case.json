@@ -1,0 +1,7 @@
+{
+  "task": "summarise",
+  "max_words": 50,
+  "files": ["bench/cases/s2_summarise/input.txt"],
+  "sensitivity": "P2",
+  "validate": []
+}

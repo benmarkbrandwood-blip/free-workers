@@ -1,0 +1,35 @@
+Free Workers — Design Decisions Log
+
+## Quota Safety Margin
+
+Decision: Use a 90% safety margin on all provider quotas rather than 100%.
+This prevents hitting hard rate limits on the provider side, which can trigger
+temporary bans. The 10% buffer absorbs burst traffic from other processes
+using the same API key.
+
+## Privacy Levels
+
+Constraint: P0 tasks must only run on local providers. Sending P0 content to
+any external API — even a free tier — is not permitted because the user has
+not consented to that data leaving their machine.
+
+## CLI Agent Isolation
+
+Decision: CLI agents (Copilot, Kiro, Grok, Codex) run in a throwaway temp
+directory. They must not inherit the repo's working directory or have access
+to .env files.
+
+Constraint: Never pass --yolo, --allow-all, or --dangerously-skip-permissions
+to any CLI agent.
+
+## Cost Hard Constraint
+
+Constraint: This project must never cost money. Only free accounts and free
+quotas are used. No payment method is ever attached to any account. When quota
+is exhausted, stop and report — never fall back to a paid model.
+
+## Open Issue: Chunking for Large Documents
+
+Open issue: Groq has an 8K TPM context limit. Documents longer than roughly
+100 lines may be silently truncated. A chunking strategy for large inputs is
+not yet implemented and is deferred.

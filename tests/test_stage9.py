@@ -145,9 +145,9 @@ def test_report_sums_tokens(tmp_path):
 # (e) fw report CLI
 # ---------------------------------------------------------------------------
 
-def test_fw_report_no_runs_prints_message():
+def test_fw_report_no_runs_prints_message(tmp_path):
     r = subprocess.run(
-        [sys.executable, "-m", "fw.cli", "report"],
+        [sys.executable, "-m", "fw.cli", "report", "--state-dir", str(tmp_path)],
         capture_output=True, text=True, cwd=ROOT,
     )
     assert "No runs" in r.stdout
@@ -165,3 +165,99 @@ def test_fw_report_prints_header(tmp_path):
     assert "TOTAL" in r.stdout
     assert "APPLIED" in r.stdout
     assert r.returncode == 0
+
+
+# ---------------------------------------------------------------------------
+# (f) discard reasons
+# ---------------------------------------------------------------------------
+
+def test_report_discard_reason_collected(tmp_path):
+    runs = tmp_path / "runs"
+    _write_run(runs, "20261201T000000_add_docstrings", status="ok",
+               discarded_at="2026-12-01T12:00:00Z",
+               discard_reason="hallucinated import names")
+    summary = load_report(tmp_path)
+    assert len(summary.discard_reasons) == 1
+    d = summary.discard_reasons[0]
+    assert d["reason"] == "hallucinated import names"
+    assert d["provider"] == "local_ollama"
+    assert "add docstrings" in d["task"]
+
+
+def test_report_discard_without_reason_not_collected(tmp_path):
+    runs = tmp_path / "runs"
+    _write_run(runs, "20261201T000000_a", status="ok",
+               discarded_at="2026-12-01T12:00:00Z")
+    summary = load_report(tmp_path)
+    assert summary.discard_reasons == []
+
+
+def test_report_multiple_reasons_all_collected(tmp_path):
+    runs = tmp_path / "runs"
+    _write_run(runs, "20261201T000000_rename_vars", status="ok",
+               discarded_at="2026-12-01T12:00:00Z",
+               discard_reason="too aggressive")
+    _write_run(runs, "20261201T000001_add_types", status="ok",
+               discarded_at="2026-12-01T13:00:00Z",
+               discard_reason="missed nullable fields")
+    _write_run(runs, "20261201T000002_no_reason", status="ok",
+               discarded_at="2026-12-01T14:00:00Z")
+    summary = load_report(tmp_path)
+    assert len(summary.discard_reasons) == 2
+    reasons = {d["reason"] for d in summary.discard_reasons}
+    assert "too aggressive" in reasons
+    assert "missed nullable fields" in reasons
+
+
+def test_report_cli_shows_discard_reasons(tmp_path):
+    runs = tmp_path / "runs"
+    _write_run(runs, "20261201T000000_add_docstrings", status="ok",
+               discarded_at="2026-12-01T12:00:00Z",
+               discard_reason="wrong param names")
+    r = subprocess.run(
+        [sys.executable, "-m", "fw.cli", "report", "--state-dir", str(tmp_path)],
+        capture_output=True, text=True, cwd=ROOT,
+    )
+    assert r.returncode == 0
+    assert "Discard reasons" in r.stdout
+    assert "wrong param names" in r.stdout
+
+
+def test_report_cli_no_discard_reasons_section_when_empty(tmp_path):
+    runs = tmp_path / "runs"
+    _write_run(runs, "20261201T000000_a", status="ok",
+               applied_at="2026-12-01T12:00:00Z")
+    r = subprocess.run(
+        [sys.executable, "-m", "fw.cli", "report", "--state-dir", str(tmp_path)],
+        capture_output=True, text=True, cwd=ROOT,
+    )
+    assert r.returncode == 0
+    assert "Discard reasons" not in r.stdout
+
+
+def test_fw_discard_reason_cli(tmp_path):
+    """fw discard --reason stores the reason in the run JSON."""
+    import json as _json
+    runs_dir = tmp_path / "state" / "runs"
+    runs_dir.mkdir(parents=True)
+    patches_dir = tmp_path / "state" / "patches"
+    patches_dir.mkdir(parents=True)
+    run_id = "20261201T000000_test"
+    run_data = {
+        "run_id": run_id, "provider": "groq", "status": "ok",
+        "files": [], "patch_path": None,
+        "validation_passed": True, "validation_output": "",
+        "tokens_in": 0, "tokens_out": 0, "error": "",
+    }
+    (runs_dir / f"{run_id}.json").write_text(_json.dumps(run_data))
+    # discard_patch deletes state/patches/<run_id>* — nothing to delete here, that's fine
+    r = subprocess.run(
+        [sys.executable, "-m", "fw.cli", "discard", run_id,
+         "--reason", "output was garbage",
+         "--state-dir", str(tmp_path / "state")],
+        capture_output=True, text=True, cwd=ROOT,
+    )
+    assert r.returncode == 0, r.stderr
+    saved = _json.loads((runs_dir / f"{run_id}.json").read_text())
+    assert saved.get("discard_reason") == "output was garbage"
+    assert "discarded_at" in saved

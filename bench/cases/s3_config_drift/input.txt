@@ -1,0 +1,20 @@
+Enabled providers (from config/providers.toml, 2026-12-08):
+
+local_ollama: kind=api, billing=none, enabled=true, trains_on_data=false, max_privacy=P0, status=verified
+groq: kind=api, billing=none, enabled=true, trains_on_data=false, max_privacy=P1, status=verified, rpd=1000
+gemini_free: kind=api, billing=none, enabled=true, trains_on_data=true, max_privacy=P2, status=unverified, rpd=0
+cloudflare: kind=api, billing=none, enabled=true, trains_on_data=false, max_privacy=P1, status=verified
+github_copilot_cli: kind=cli, billing=none, enabled=true, trains_on_data=true, max_privacy=P1, status=unverified, rpd=5, allow_scarce=true
+kiro_cli: kind=cli, billing=none, enabled=true, trains_on_data=true, max_privacy=P1, status=verified, rpd=50, allow_scarce=true
+
+Disabled providers:
+openrouter_free: enabled=false (blocked: free models return null content)
+sambanova: enabled=false (blocked: HTTP 402 payment required)
+codex_cli: enabled=false (blocked: requires paid OPENAI_API_KEY)
+grok_cli: enabled=false (not confirmed free tier / ToS issues)
+
+Known issues from project notes:
+- gemini_free: rpd=0 means no limit is set — actual quota unknown until tested
+- cloudflare: requires CLOUDFLARE_ACCOUNT_ID in .env before calls will succeed
+- github_copilot_cli and kiro_cli train on data by default; require opt-out before P1 use
+- grok_cli: re-login required; unreliable on corporate networks

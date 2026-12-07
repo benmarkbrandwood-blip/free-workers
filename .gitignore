@@ -15,6 +15,10 @@ dist/
 # Runtime state (usage DB, run logs, patches)
 state/
 
+# Bench harness — results and state are gitignored; cases/ is tracked
+bench/state/
+bench/results/
+
 # Secrets and local config
 .env
 *.local
