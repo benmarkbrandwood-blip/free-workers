@@ -189,11 +189,44 @@ Otherwise                         → task_routes default order applies (see tab
 5. `fw_discard(run_id)` — discard if the output is wrong.
 
 **Rules:**
-- **File size guideline: ≤ 100 lines for reliability.** Free models (confirmed on Groq) silently truncate output after ~80 lines for large files. For larger files: try once, then fall back to 100 lines if the output is truncated. CLI agents may handle larger files better than API providers.
-- Good targets: `docstrings` or `rename` on small code files (utils, single-purpose modules). Bad targets: docs, plans, large reference files, any file you would not read in one screen.
+- **File size guideline:** Gemini and Cloudflare handle up to ~300 lines reliably (confirmed 2026-12-09). Groq truncates at ~80 lines — only pin Groq (`--only groq`) on files <80 lines. The router warns at >300 lines for all providers.
+- Good targets: `docstrings` or `rename` on small code files (utils, single-purpose modules). Bad targets: docs, plans, large reference files.
 - Always `fw_review` and check that the diff does not *remove* large sections — truncation looks like a large deletion, not an error.
+- Text/JSON outputs (`summarise`, `web_search`, `audit_checklist`, `extract_facts`): review with `fw_review`, then `fw_accept` to resolve pending state.
 - If a worker fails twice, do the task yourself. Do not retry further.
 - Copilot and Kiro have unknown/limited quotas — limit to 1–2 runs per session until quota is characterised.
 - After applying, run `librarian index free-workers` to refresh the index.
 - Record discard reasons: `fw_discard(run_id, discard_reason="truncated — file too long")`. Patterns surface in `fw prompts`.
+- CLI shorthand: `fw run docstrings fw/config.py` — no JSON file needed. Use `--only`, `--sensitivity`, `--instructions`, `--allow-scarce` flags.
 - Do not commit unless asked.
+
+---
+
+## 9. Batch Work and Librarian Integration
+
+**What free workers are good at in batch:**
+
+Based on research into similar projects (LiteLLM, RouteLLM, freellmapi, BrokeCrew, GraphRAG), the tasks that survive provider variation and latency are:
+
+| Batch pattern | Task type | Notes |
+|---|---|---|
+| Add docstrings to all undocumented functions in a module | `docstrings` | Loop over files <300 lines; commit whole module at once |
+| Generate type hints across a utility package | `type_hints` | File-by-file; `pytest --tb=short` after each apply |
+| Test scaffolding for untested modules | `tests_draft` | Accept if structure is right; fill in assertions manually |
+| Security/quality pre-review of all changed files in a PR | `audit_checklist` | Run on each file, `fw_accept` to log findings; don't auto-apply |
+| Extract key facts from every doc in a docs/ folder | `extract_facts` | JSON output per file; `fw_accept` after reviewing |
+| Summarise rotating log files or changelogs | `log_summarise` / `summarise` | Good for daily digest; output to `state/outputs/` |
+| Web research on a list of questions | `web_search` (kiro) | 1–2 searches per session (quota unknown); `--allow-scarce` required |
+
+**Key principle from research:** Only re-process changed files. Run `git diff --name-only HEAD~1 -- '*.py'` to get the changed set, then loop over it. This amortizes quota over time — the winning pattern from every successful open-source code-indexer.
+
+**Librarian integration:**
+
+The Librarian project (`~/Documents/dev/Librarian/`) uses `OllamaClient` exclusively for per-file summarization in `librarian/summariser.py`. This ties up the local GPU during every index run. Possible free-worker integration points:
+
+1. **Offload doc summarization**: `fw run summarise <doc_file>` for each doc in `docs/` during re-indexing. Gemini is faster than local Ollama for text; frees GPU for embedding generation.
+2. **Pre-index docstring generation**: before indexing a new Python file, run `fw run docstrings <file>` to enrich the source with inline docs — improves embedding quality since undocumented code embeds poorly.
+3. **Change-triggered summarization**: when `librarian index` detects a changed file (via git blob hash), call `fw run summarise <file>` instead of local Ollama. Store result in the index keyed to blob hash.
+4. **Privacy**: Librarian indexes your own private code → keep sensitivity at P0/P1 (local_ollama or groq only). Never send private source to gemini_free (P2 only).
+
+This is not implemented yet — it would require a small bridge in Librarian's indexer to call `fw_run` via MCP instead of `OllamaClient`. Worth prototyping as Stage 27 or later.
