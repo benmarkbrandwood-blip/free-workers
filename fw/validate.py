@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import shlex
 import subprocess
+from typing import Any
 
 
 def validate_commands(
@@ -47,8 +48,16 @@ def validate_commands(
     return True, "".join(output_parts)
 
 
-def lines_exist(findings: list, source_text: str) -> tuple[bool, str]:
-    """Check all 'line' values in findings fall within the file's line count."""
+def lines_exist(findings: list[dict[str, Any]], source_text: str) -> tuple[bool, str]:
+    """Check all 'line' values in findings fall within the file's line count.
+
+    Args:
+        findings: A list of finding dictionaries.
+        source_text: The source text of the file being checked.
+
+    Returns:
+        A tuple ``(exists, message)`` indicating whether all lines exist.
+    """
     line_count = source_text.count("\n") + 1
     bad = [
         f["line"] for f in findings
@@ -59,8 +68,16 @@ def lines_exist(findings: list, source_text: str) -> tuple[bool, str]:
     return True, ""
 
 
-def quotes_in_source(findings: list, source_text: str) -> tuple[bool, str]:
-    """Check all non-empty 'quote' values in findings are substrings of source_text."""
+def quotes_in_source(findings: list[dict[str, Any]], source_text: str) -> tuple[bool, str]:
+    """Check all non-empty 'quote' values in findings are substrings of source_text.
+
+    Args:
+        findings: A list of finding dictionaries.
+        source_text: The source text of the file being checked.
+
+    Returns:
+        A tuple ``(found, message)`` indicating whether all quotes were found.
+    """
     bad = [
         f["quote"] for f in findings
         if f.get("quote") and f["quote"] not in source_text
