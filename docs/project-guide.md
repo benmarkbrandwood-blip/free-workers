@@ -381,20 +381,20 @@ Do not delegate: design decisions, multi-file refactors, security code, auth
 logic, cryptography, or anything classified **P0** (sensitive). When in doubt,
 classify as P0 and do the task yourself.
 
-### Provider status (2026-12-06)
+### Provider status (2026-12-08)
 
 | Provider | Status | Quota | Notes |
 |---|---|---|---|
-| Ollama (llama3.1:8b) | Enabled — local | Unlimited | GPU lock required (see below) |
-| Groq (Llama 3) | Enabled — API | 1 000 RPD / 200 K TPD | No training on data; no payment card required |
-| OpenRouter `:free` | Disabled | 50 RPD / 20 RPM | Free models return null content; re-enable when a working model is confirmed |
-| Gemini | Disabled | — | Trains on data by default; account verification needed |
-| Cloudflare | Disabled | — | `CLOUDFLARE_ACCOUNT_ID` missing from `.env` |
-| Copilot CLI | Disabled | — | Free quota unverified; credit meter only |
-| Kiro CLI | Disabled | — | Requires training opt-out before first use |
-| Grok CLI | Disabled | — | xAI ToS requires review before enabling |
-| Cerebras | Dropped | — | Requires a payment card |
-| Mistral | Dropped | — | No free API tier exists |
+| Ollama (llama3.1:8b) | Enabled — local | Unlimited | GPU lock required (see below); P0 |
+| Groq (`openai/gpt-oss-120b`) | Enabled — API | 1 000 RPD / 200 K TPD | No training (Services Agreement §4.2); P1 |
+| Gemini Free | Enabled — API | — | Trains on data + human review; P2 only; unverified quota |
+| Cloudflare (`llama-3.3-70b`) | Enabled — API | — | No training; P1; confirm no card attached |
+| GitHub Copilot CLI | Enabled — CLI | AI credits (unverified) | Trains by default — opt out in GitHub settings first; P1 after opt-out |
+| Kiro CLI | Enabled — CLI | — | Trains by default — opt out in Settings › Telemetry first; P1 after opt-out |
+| Grok CLI | Enabled — CLI | — | Training policy unclear; P2; times out at office (firewall) — home only |
+| OpenRouter `:free` | Blocked | — | All current `:free` models return null content (thinking-only); re-enable when a working model is confirmed |
+| SambaNova | Blocked | — | Returns HTTP 402 — payment required; not a free tier |
+| Codex CLI | Blocked | — | Requires paid `OPENAI_API_KEY`; no separate free CLI tier |
 
 Current status is tracked in `CLAUDE.md` §7. Check there for the latest before
 enabling a new provider.
@@ -428,7 +428,7 @@ Use the MCP tools when the MCP server is running (`python -m fw.mcp_server`);
 they keep output in structured state. CLI equivalents are shown in brackets.
 
 1. **`fw_status`** (`fw status`) — check quota before delegating. If exhausted, do the task directly.
-2. **`fw_run(task_json)`** (`fw run <request.json>`) — delegate the task. Add `"allow_scarce": true` only for scarce providers (Copilot, Kiro).
+2. **`fw_run(task_json)`** (`fw run <request.json>`) — delegate the task. All enabled providers are considered automatically; no extra flags needed.
 3. **`fw_review(run_id)`** (`fw review <id>`) — read the diff. This step is mandatory.
 4. **`fw_apply(run_id)`** (`fw apply <id>`) — apply if the diff is correct. Run tests after.
 5. **`fw_discard(run_id)`** (`fw discard <id>`) — discard if the output is wrong.

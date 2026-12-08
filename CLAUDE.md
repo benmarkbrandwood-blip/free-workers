@@ -21,7 +21,7 @@ The full plan and provider details are in `docs/free-workers-plan.md`.
 
 ## 2. Current Status
 
-**What works:** Stages 1–13 + Stage 0 (pre-flight) + Stage 1 (bench harness) complete (2026-12-06). 217/217 tests pass.
+**What works:** Stages 1–13 + Stage 0 (pre-flight) + bench evaluation Stages 1–7 infrastructure complete (2026-12-08). 394/394 tests pass.
 - `fw providers`, `fw status`, `fw run`, `fw review`, `fw apply`, `fw discard`, `fw verify`, `fw report`, `fw prompts`, `fw dashboard`, `fw install-desktop`, `fw bench`
 - `ApiClient` (httpx, retry/backoff), `QuotaTracker` (SQLite, 90% safety margin)
 - Router with secret scan, privacy gates, quota gates; CLI providers always included (no allow_scarce gate)
@@ -29,7 +29,7 @@ The full plan and provider details are in `docs/free-workers-plan.md`.
 - File-content secret scan in `run_task` (before any provider call)
 - CLI agents run in a throwaway temp dir (`cwd=tmpdir`) — cannot read repo files or `.env`
 - `summarise`/`alternatives` now return text output to `state/outputs/<run_id>.txt`; `fw review` displays it
-- `fw bench <case_id> --providers a,b`: runs `bench/cases/<case_id>/case.json`, saves to `bench/results/`, isolated from production `state/`; quota counted against production `state/usage.db` (real limits apply)
+- `fw bench <case_id> --providers a,b`: runs `bench/cases/<case_id>/case.json`, saves to `bench/results/`; also `--stage <prefix>` and `--all` to batch-run cases; quota counted against production `state/usage.db` (real limits apply)
 - `cli_runner.py` for Copilot, Kiro, Grok, Codex (single-attempt, `stdin=DEVNULL`, isolated `cwd`)
 - MCP server (`python -m fw.mcp_server`) with 5 tools: `fw_run`, `fw_status`, `fw_review`, `fw_apply`, `fw_discard`
 - `fw verify` health-check probe (API + CLI); `fw report` aggregates run records (acceptance rate, tokens delegated, task type breakdown)
@@ -70,6 +70,7 @@ free-workers/
     dashboard.py         # fw dashboard — HTML dashboard (Chart.js, 5 charts); fw install-desktop
     cli.py               # fw run | review | apply | discard | status | verify | report | prompts | dashboard
     mcp_server.py        # optional — 5 tools max
+    bench.py             # bench harness: run_case, run_stage, score_findings, score_quotes
   state/                 # gitignored
   tests/
   .env.example
@@ -137,12 +138,12 @@ fw run <request.json>
 | Issue | Symptom | Status |
 |---|---|---|
 | Groq + OpenRouter + Cloudflare keys stored | — | In `.env` ✓ — rotate these keys; they were shared in a chat session |
-| `CLOUDFLARE_ACCOUNT_ID` missing | Cloudflare calls fail | Find at dash.cloudflare.com (right sidebar); add to `.env` then set `enabled = true` |
 | Codex disabled | Requires paid OPENAI_API_KEY | Re-enable only if a card-free free tier is confirmed |
-| Grok CLI free tier unverified | Unknown quota / training policy | Check xAI console; verify ToS before enabling |
-| Kiro training opt-out | Trains on data by default | Go to Settings > User > Application > Telemetry; uncheck Data Sharing |
-| Copilot Free quota unknown | Credit meter only in GitHub settings | Observe credit meter after a few calls; raise `rpd` from 5 if comfortable |
-| Gemini/Cloudflare disabled | `enabled = false` | Each needs account ID or further verification before enabling |
+| Grok CLI training policy unclear | `trains_on_data = "unclear"` | Check xAI console/ToS; currently enabled at P2 (public only) until verified |
+| Kiro training opt-out required | Trains on data by default | Go to Settings › User › Application › Telemetry; uncheck Data Sharing **before first use** |
+| Copilot training opt-out required | Trains by default | Opt out in GitHub Settings › Copilot before first use |
+| Copilot / Kiro quota unknown | Credit/AI-credit meter only | Observe meter after a few calls; limit to 1–2 runs per session until quota is characterised |
+| Gemini trains on data | P2 only; human review | Only use for public content; `max_privacy = "P2"` enforced by router |
 | SambaNova disabled | HTTP 402 — payment required | Not a free tier; re-enable only if card-free tier is confirmed |
 | OpenRouter disabled | All :free models return null content | Re-enable when a working :free model is confirmed |
 
@@ -154,7 +155,7 @@ Use `fw_run` (MCP tool) or `fw run` (CLI) for small, single-file, checkable task
 
 **Workflow:**
 1. `fw_status` — check quota. If none left, do the task directly.
-2. `fw_run(task_json)` — delegate. Add `"allow_scarce": true` only if needed.
+2. `fw_run(task_json)` — delegate. All enabled providers are considered automatically.
 3. `fw_review(run_id)` — always read the diff before applying.
 4. `fw_apply(run_id)` — apply only if the diff looks correct. Run tests after.
 5. `fw_discard(run_id)` — discard if the output is wrong.
@@ -164,7 +165,7 @@ Use `fw_run` (MCP tool) or `fw run` (CLI) for small, single-file, checkable task
 - Good targets: `docstrings` or `rename` on small code files (utils, single-purpose modules). Bad targets: docs, plans, large reference files, any file you would not read in one screen.
 - Always `fw_review` and check that the diff does not *remove* large sections — truncation looks like a large deletion, not an error.
 - If a worker fails twice, do the task yourself. Do not retry further.
-- Use scarce providers (Copilot, Kiro) at most once per session unless asked.
+- Copilot and Kiro have unknown/limited quotas — limit to 1–2 runs per session until quota is characterised.
 - After applying, run `librarian index free-workers` to refresh the index.
 - Record discard reasons: `fw_discard(run_id, discard_reason="truncated — file too long")`. Patterns surface in `fw prompts`.
 - Do not commit unless asked.
