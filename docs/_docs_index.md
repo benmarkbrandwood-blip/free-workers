@@ -9,7 +9,7 @@
 | Doc | Type | Update when editing |
 |---|---|---|
 | plan-free-workers.md | plan | fw/cli_runner.py, fw/runner.py, config/providers.toml |
-| project-guide.md | reference | (always) |
+| project-guide.md | reference | (always), config/providers.toml |
 | staged_implementation.md | skill | (always) |
 | providers-reference.md | reference | config/providers.toml, fw/api_client.py, fw/router.py, fw/secrets_scan.py, fw/cli_runner.py |
 | Copilot CLI from Python  Findings for Stage 6.md | reference | fw/cli_runner.py |

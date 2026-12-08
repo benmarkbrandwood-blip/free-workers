@@ -381,23 +381,11 @@ Do not delegate: design decisions, multi-file refactors, security code, auth
 logic, cryptography, or anything classified **P0** (sensitive). When in doubt,
 classify as P0 and do the task yourself.
 
-### Provider status (2026-12-08)
+### Provider status
 
-| Provider | Status | Quota | Notes |
-|---|---|---|---|
-| Ollama (llama3.1:8b) | Enabled — local | Unlimited | GPU lock required (see below); P0 |
-| Groq (`openai/gpt-oss-120b`) | Enabled — API | 1 000 RPD / 200 K TPD | No training (Services Agreement §4.2); P1 |
-| Gemini Free | Enabled — API | — | Trains on data + human review; P2 only; unverified quota |
-| Cloudflare (`llama-3.3-70b`) | Enabled — API | — | No training; P1; confirm no card attached |
-| GitHub Copilot CLI | Enabled — CLI | AI credits (unverified) | Trains by default — opt out in GitHub settings first; P1 after opt-out |
-| Kiro CLI | Enabled — CLI | — | Trains by default — opt out in Settings › Telemetry first; P1 after opt-out |
-| Grok CLI | Enabled — CLI | — | Training policy unclear; P2; times out at office (firewall) — home only |
-| OpenRouter `:free` | Blocked | — | All current `:free` models return null content (thinking-only); re-enable when a working model is confirmed |
-| SambaNova | Blocked | — | Returns HTTP 402 — payment required; not a free tier |
-| Codex CLI | Blocked | — | Requires paid `OPENAI_API_KEY`; no separate free CLI tier |
-
-Current status is tracked in `CLAUDE.md` §7. Check there for the latest before
-enabling a new provider.
+Current provider status is tracked in **`CLAUDE.md` §7**. Check there before
+enabling a new provider — it is updated whenever `config/providers.toml` changes
+and is the single source of truth.
 
 ### Privacy levels
 
