@@ -139,7 +139,7 @@ fw run <request.json>
 |---|---|---|
 | Groq + OpenRouter + Cloudflare keys stored | — | In `.env` ✓ — rotate these keys; they were shared in a chat session |
 | Codex disabled | Requires paid OPENAI_API_KEY | Re-enable only if a card-free free tier is confirmed |
-| Grok CLI training policy unclear | `trains_on_data = "unclear"` | Check xAI console/ToS; currently enabled at P2 (public only) until verified |
+| Grok CLI uses Cursor quota | The `grok` binary is Cursor's agent CLI, not a standalone xAI tool. Free tier exhausts after ~3–4 agent calls/session ("Get Cursor Pro" error). Training policy still unclear; keep at P2. | Treat as scarce: at most 1 bench stage per session. |
 | Kiro training opt-out required | Trains on data by default | Go to Settings › User › Application › Telemetry; uncheck Data Sharing **before first use** |
 | Copilot training opt-out required | Trains by default | Opt out in GitHub Settings › Copilot before first use |
 | Copilot / Kiro quota unknown | Credit/AI-credit meter only | Observe meter after a few calls; limit to 1–2 runs per session until quota is characterised |

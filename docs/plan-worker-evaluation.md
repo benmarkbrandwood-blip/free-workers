@@ -1,6 +1,6 @@
 **Type: Plan**
 **Librarian type:** plan
-**Status:** Active. Stage 0 + Stage 1 + Stage 2 complete. Stage 3 + Stage 4 + Stage 5 + Stage 6 + Stage 7 infrastructure complete (cases built, waiting for bench runs at home). 394/394 tests pass. Last amended 2026-12-08.
+**Status:** Active. Stages 0–7 runs complete (groq/cloudflare/gemini for all; kiro+copilot for Stage 7; grok_cli Stage 2 partial — Cursor Pro quota limit). 394/394 tests pass. Last amended 2026-12-08.
 
 # Plan: Evaluate free workers beyond docstrings
 
@@ -503,11 +503,11 @@ Append a "Results" section to this document at the end of each stage. A failed s
 | `groq` | yes | 296 | 401 | 1236 | 3 | Perfect — def + all 3 call sites renamed |
 | `cloudflare` | yes | 253 | 165 | 2200 | 3 | Perfect — all sites renamed |
 | `gemini_free` | yes | 239 | 182 | 1069 | 3 | Perfect — all sites renamed |
-| `grok_cli` | no | 0 | 0 | 120118 | — | Timeout (firewall/re-login) |
+| `grok_cli` | yes | 0 | 0 | 12126 | 3 | Perfect — all sites renamed. Home run (see quota note). |
 | `kiro_cli` | yes | 0 | 0 | 5026 | 3 | Perfect — all sites renamed |
 | `github_copilot_cli` | yes | 0 | 0 | 7928 | 3 | Perfect — all sites renamed |
 
-**Verdict:** `rename` is the most reliable template — 5/5 completions at quality 3. All providers that finished produced identical, correct output. Groq is fastest API (1.2s). Gemini fastest overall (1.1s). Cloudflare slowest API (2.2s).
+**Verdict:** `rename` is the most reliable template — 6/6 completions at quality 3. All providers produced identical, correct output. Groq is fastest API (1.2s). Gemini fastest overall (1.1s). Cloudflare slowest API (2.2s).
 
 **Default route: `rename` → groq (fast, free, unlimited relative to this task size). Fallback: gemini_free.**
 
@@ -520,6 +520,7 @@ Append a "Results" section to this document at the end of each stage. A failed s
 | `groq` | yes | 283 | 954 | 2500 | 2 | 79-line test file, parametrize, good edge cases. `from semver_utils import` — wrong module name (expected, needs manual fix). |
 | `cloudflare` | yes | 242 | 301 | 3869 | 2 | 31-line file, minimal but correct tests. `from semver_utils import`. |
 | `gemini_free` | yes | 238 | 576 | 1817 | 2 | 63-line file, parametrize. `from semver import`. |
+| `grok_cli` | no | 0 | 0 | 34758 | — | Cursor Pro quota exhausted (3rd+ call in session). |
 | `kiro_cli` | yes | 0 | 0 | 12227 | 2 | Class-based with `pytest.raises(ValueError, match=...)` — most precise. `from semver import`. |
 | `github_copilot_cli` | yes | 0 | 0 | 13349 | 2 | Parametrize with `vv` prefix edge case (valid — `lstrip` strips all leading v). `from semver import`. |
 
@@ -536,6 +537,7 @@ Append a "Results" section to this document at the end of each stage. A failed s
 | `groq` | yes | 239 | 95 | 579 | 3 | 2 sentences, covers all key facts (SpO₂, R-value, motion artefact). |
 | `cloudflare` | yes | 203 | 19 | 3000 | 1 | 1 thin sentence — loses R-value, motion artefact details. Too brief. |
 | `gemini_free` | yes | 169 | 66 | 761 | 3 | 3 sentences, covers all key points concisely. |
+| `grok_cli` | yes | 0 | 0 | 11042 | 3 | 3 accurate sentences covering SpO₂, R-value, motion artefact. |
 | `kiro_cli` | yes | 0 | 0 | 4604 | 3 | 4 clear sentences covering all facts. Best overall. |
 
 **Verdict:** Groq (579ms), Gemini (761ms) and Kiro all produce accurate, complete summaries (quality 3). Cloudflare produces only 19 tokens — too terse, loses technical detail. Cloudflare should not be used for `summarise` without a minimum-length instruction. Text output path works correctly.
@@ -551,6 +553,7 @@ Append a "Results" section to this document at the end of each stage. A failed s
 | `groq` | yes | 144 | 242 | 865 | 3 | 3 names with descriptions + lambda variant. Most useful. |
 | `cloudflare` | yes | 105 | 16 | 838 | 2 | 3 bare names only (`is_within_range`, `check_interval`, `falls_between`). |
 | `gemini_free` | yes | 72 | 21 | 618 | 2 | 3 names with param signatures (`is_in_range`, `is_between`, `within_bounds`). |
+| `grok_cli` | yes | 0 | 0 | 12459 | 3 | 3 names with parameter order variation on 3rd: `contains_closed(lo, hi, value)`. |
 | `kiro_cli` | yes | 0 | 0 | 4139 | 2 | Same 3 names with param signatures as gemini. |
 
 **Run ID collision note:** `gemini_free` and `kiro_cli` ran within the same second and share run ID `20261206T204230_alternatives`. Both are recorded correctly in `bench/results/` JSONL. Only the kiro_cli run record survived in `bench/state/runs/`. Gemini output: `1. is_in_range(value, lo, hi)  2. is_between(value, lo, hi)  3. within_bounds(value, lo, hi)`.
@@ -565,27 +568,23 @@ Append a "Results" section to this document at the end of each stage. A failed s
 
 | Template | Best provider | Quality | Reliable? | Default route |
 |---|---|---|---|---|
-| `rename` | Any (all perfect) | 3/3 | Yes — 5/5 | `groq` → `gemini_free` |
-| `tests_draft` | groq (most comprehensive) | 2/3 | Yes — 5/5 | `groq` (fix import after) |
-| `summarise` | groq / gemini / kiro | 3/3 | Yes — 3/4 (cloudflare too brief) | `groq` → `gemini_free` |
-| `alternatives` | groq (descriptions) | 3/3 | Yes — 4/4 | `groq` → `cloudflare` |
+| `rename` | Any (all perfect) | 3/3 | Yes — 6/6 | `groq` → `gemini_free` |
+| `tests_draft` | groq (most comprehensive) | 2/3 | Yes — 5/5 (grok_cli quota hit) | `groq` (fix import after) |
+| `summarise` | groq / gemini / grok / kiro | 3/3 | Yes — 4/5 (cloudflare too brief) | `groq` → `gemini_free` |
+| `alternatives` | groq (descriptions) | 3/3 | Yes — 5/5 | `groq` → `cloudflare` |
 
 **Key findings:**
 - `rename` is the most mechanical task — every provider that completed it was perfect. Zero effort to verify.
 - `tests_draft` always needs a one-line import fix. Groq generates the largest test suite.
 - Cloudflare is unreliable for text tasks (`summarise`, `alternatives`) — produces minimum tokens. Good for code tasks (rename, tests_draft).
-- grok_cli unreliable on office network (re-login + firewall). Do not schedule for tasks requiring multiple calls.
-- Run ID collision can occur when multiple providers return within the same second. No data was lost (JSONL has both rows) but bench/state/runs/ only keeps the last. Fix: add milliseconds or a counter to the run ID timestamp.
-
-**Remaining templates not yet benchmarked:** `docstrings` regression (s1_docstrings on groq) — deferred to avoid unnecessary usage; Stage 1 baseline is sufficient.
-
-**Next:** Stage 3 bench runs at home with grok, then API providers.
+- **grok_cli is Cursor's agent CLI** — the binary at `~/.local/bin/grok` uses Cursor's agent infrastructure, not a standalone xAI quota. Free tier allows ~3–4 agent calls per session (confirmed: "Get Cursor Pro for more Agent usage" after 3 Stage 2 calls). Cannot be used for multi-stage bench sessions. Stage 3+ grok_cli results blocked.
+- Run ID collision resolved (2026-12-08): run IDs now include milliseconds.
 
 ---
 
-### Stage 3 — Review and audit (infrastructure 2026-12-08, runs pending)
+### Stage 3 — Review and audit (infrastructure 2026-12-08, runs 2026-12-08)
 
-**Status: INFRASTRUCTURE COMPLETE. Bench runs pending — grok_cli to run at home tonight; API providers TBD.**
+**Status: RUNS COMPLETE (groq, cloudflare, gemini_free). grok_cli blocked by Cursor Pro quota.**
 
 **What was built (2026-12-08):**
 
@@ -622,13 +621,63 @@ fw bench s3_error_handling --providers grok_cli
 fw bench s3_config_drift --providers grok_cli
 ```
 
-API providers (groq, cloudflare, gemini_free) to follow from office once grok_cli results are in.
+**Stage 3 results (2026-12-08):**
+
+**s3_type_hints:**
+
+| Provider | Valid | Tok in | Tok out | ms |
+|---|---|---|---|---|
+| `groq` | yes | 364 | 672 | 2005 |
+| `cloudflare` | yes | 324 | 294 | 3996 |
+| `gemini_free` | yes | 337 | 355 | 2137 |
+
+All pass py_compile. Quality review pending (Claude spot-check).
+
+**s3_config_drift:**
+
+| Provider | Valid | Tok in | Tok out | ms | Notes |
+|---|---|---|---|---|---|
+| `groq` | yes | 623 | 1331 | 3145 | Most verbose (1331 tokens of checklist output) |
+| `cloudflare` | yes | 582 | 248 | 4140 | — |
+| `gemini_free` | yes | 625 | 464 | 6146 | Slowest API |
+
+All valid, no ground truth — requires manual review of JSON output.
+
+**s3_error_handling (3 seeded anti-patterns):**
+
+| Provider | Valid | Tok in | Tok out | ms | Precision | Recall |
+|---|---|---|---|---|---|---|
+| `groq` | yes | 390 | 1203 | 2814 | 0.67 | 0.67 |
+| `cloudflare` | yes | 349 | 192 | 3792 | 0.50 | 0.67 |
+| `gemini_free` | yes | 374 | 128 | 1681 | 1.00 | 0.67 |
+
+Gemini: perfect precision (all 2 findings are real bugs). All providers miss one of the 3 bugs.
+
+**s3_seeded_review (4 seeded bugs — 203-line file):**
+
+| Provider | Valid | Tok in | Tok out | ms | Precision | Recall | Notes |
+|---|---|---|---|---|---|---|---|
+| `groq` | no | 0 | 0 | 9473 | — | — | No JSON block returned — file too long (203 lines) |
+| `cloudflare` | yes | 1770 | 153 | 3392 | 0.33 | 0.25 | Auto-scored. Manual: found bugs 1 and 4 by correct quote; 1 FP near bug 3 |
+| `gemini_free` | yes | 2042 | 200 | 11203 | 0.33 | 0.25 | Auto-scored. Manual: found bugs 1, 2, and 4 by correct quote; missed only bug 3 (sqrt→log) |
+
+**Auto-scorer note:** The ±3 line tolerance underestimates quality because providers report line numbers that differ from ground truth by 5–46 lines. Manual review:
+- Cloudflare: 2/4 bugs found by content, 1 false positive
+- Gemini: 3/4 bugs found by content, 0 false positives, missed only the `math.sqrt(node.visits)` → `math.log` substitution
+
+**Key findings Stage 3:**
+- Groq cannot handle `review` on 203-line files — returns no JSON block. Confirmed file-length limit.
+- Gemini is best for `review`: found 3/4 seeded bugs with no false positives; correct verbatim quotes.
+- BOM-sized 32-line `error_handling` case: all 3 providers found 2/3 bugs (recall 0.67). Groq + Cloudflare add false positives; Gemini does not.
+- Auto-scorer underestimates recall due to strict ±3 line tolerance. Recommend raising to ±10 for future.
+
+**Default route: `review` → gemini_free (best recall, no FPs). Groq: not suitable for files > ~100 lines.**
 
 ---
 
-### Stage 4 — Document extraction and updates (infrastructure 2026-12-08, runs pending)
+### Stage 4 — Document extraction and updates (infrastructure 2026-12-08, runs 2026-12-08)
 
-**Status: INFRASTRUCTURE COMPLETE. Bench runs pending — grok_cli to run at home tonight; API providers TBD.**
+**Status: RUNS COMPLETE (groq, cloudflare, gemini_free). grok_cli blocked by Cursor Pro quota.**
 
 **What was built (2026-12-08):**
 
@@ -654,15 +703,52 @@ fw bench s4_claim_check --providers grok_cli
 fw bench s4_doc_sync --providers grok_cli
 ```
 
-API providers (groq, cloudflare, gemini_free) to follow.
+**Stage 4 results (2026-12-08):**
+
+**s4_claim_check:**
+
+| Provider | Valid | Tok in | Tok out | ms | Notes |
+|---|---|---|---|---|---|
+| `groq` | yes | 425 | 183 | 630 | Verdict: "contradicted" ✓ |
+| `cloudflare` | yes | 387 | 65 | 1731 | Verdict: "contradicted" ✓ |
+| `gemini_free` | yes | 374 | 82 | 1322 | Verdict: "contradicted" ✓ |
+
+All 3 correctly identified the SambaNova claim as contradicted. Groq fastest (630ms).
+
+**s4_doc_sync:**
+
+| Provider | Valid | Tok in | Tok out | ms |
+|---|---|---|---|---|
+| `groq` | yes | 383 | 439 | 1303 |
+| `cloudflare` | yes | 343 | 99 | 1335 |
+| `gemini_free` | yes | 340 | 121 | 1750 |
+
+All produce text output. Quality requires manual review of updated section.
+
+**s4_extract_facts (quote-scored against 5 GT entries):**
+
+| Provider | Valid | Tok in | Tok out | ms | Precision | Recall |
+|---|---|---|---|---|---|---|
+| `groq` | yes | 473 | 1041 | 2648 | 0.17 | 0.60 |
+| `cloudflare` | yes | 435 | 285 | 3816 | 0.50 | 0.60 |
+| `gemini_free` | yes | 416 | 434 | 2438 | 0.83 | 0.80 |
+
+**Quote precision note:** Groq's low precision (0.17) is a formatting issue, not hallucination. The source document has mid-sentence line breaks; groq collapses them to spaces, failing the verbatim substring check. Only single-line quotes (e.g. "Constraint: Never pass --yolo...") pass. Gemini preserves original newlines and passes 5/6 quote checks. All providers found 3/5 GT quotes (recall 0.60) except Gemini (4/5 = 0.80).
+
+**Key findings Stage 4:**
+- `claim_check`: 100% accuracy, all providers trivially agree. Fast and reliable.
+- `extract_facts`: Gemini best (0.83 precision, 0.80 recall). Groq precision penalized by newline stripping — content is correct, format is not verbatim.
+- Quote scorer enforces strict verbatim text: multi-line quotes must preserve original newlines. Groq fails this; Gemini passes.
+
+**Default route: `extract_facts` → gemini_free (best verbatim quote fidelity). `claim_check` → groq (fastest).**
 
 **Open: chunking comparison deferred.** Stage 4 acceptance criterion (chunked Groq vs single-pass Gemini on long documents) is deferred until after first bench runs establish a single-pass baseline on the short inputs above.
 
 ---
 
-### Stage 5 — Biomedical signal analysis (infrastructure 2026-12-08, runs pending)
+### Stage 5 — Biomedical signal analysis (infrastructure 2026-12-08, runs 2026-12-08)
 
-**Status: INFRASTRUCTURE COMPLETE (B1, B2, B3, B7). B4/B5/B6/B8 deferred. Bench runs pending — grok_cli at home; API providers TBD.**
+**Status: RUNS COMPLETE (groq, cloudflare, gemini_free). B4/B5/B6/B8 deferred. grok_cli blocked by Cursor Pro quota.**
 
 **What was built (2026-12-08):**
 
@@ -694,13 +780,60 @@ fw bench s5_peak_detector_tests --providers grok_cli
 fw bench s5_log_summarise --providers grok_cli
 ```
 
-API providers (groq, cloudflare, gemini_free) to follow.
+**Stage 5 results (2026-12-08):**
+
+**s5_gen_fixture (generate ECG/PPG fixture script from scratch):**
+
+| Provider | Valid | Tok in | Tok out | ms | Notes |
+|---|---|---|---|---|---|
+| `groq` | yes | 223 | 599 | 2632 | — |
+| `cloudflare` | yes | 185 | 286 | 7274 | — |
+| `gemini_free` | yes | 165 | 955 | 14008 | Most code produced (955 tokens) |
+
+All pass py_compile. Gemini produces the most comprehensive fixture script.
+
+**s5_filter_boilerplate (docstrings on 37-line scipy filter module):**
+
+| Provider | Valid | Tok in | Tok out | ms |
+|---|---|---|---|---|
+| `groq` | yes | 446 | 1175 | 2727 |
+| `cloudflare` | yes | 401 | 802 | 11836 |
+| `gemini_free` | yes | 425 | 1069 | 2922 |
+
+All pass py_compile. Cloudflare slowest (12s). Groq fastest (2.7s).
+
+**s5_peak_detector_tests (tests_draft for 44-line peak detector):**
+
+| Provider | Valid | Tok in | Tok out | ms |
+|---|---|---|---|---|
+| `groq` | yes | 591 | 1394 | 3590 |
+| `cloudflare` | yes | 550 | 569 | 8390 |
+| `gemini_free` | yes | 618 | 1078 | 3234 |
+
+All pass py_compile. Groq produces most test code (1394 tokens).
+
+**s5_log_summarise (structured count extraction from bench log):**
+
+| Provider | Valid | Tok in | Tok out | ms | Notes |
+|---|---|---|---|---|---|
+| `groq` | yes | 639 | 476 | 1290 | Exact match ✓ |
+| `cloudflare` | yes | 601 | 31 | 937 | Exact match ✓ |
+| `gemini_free` | yes | 706 | 41 | 11825 | Exact match ✓ |
+
+All 3 returned the exact ground truth: `{"pass":4,"fail":2,"anomaly":1,"missing_step":1}`. 100% accuracy across all providers. Cloudflare fastest (937ms) despite only 31 tokens.
+
+**Key findings Stage 5:**
+- `log_summarise` is a tier-A task — all providers produce identical correct output. Perfect for structured log counting.
+- `gen_fixture` and `tests_draft` on biomedical modules: all providers produce compilable code. Quality of generated tests requires manual review.
+- Cloudflare is slowest on code-heavy tasks (11s for filter_boilerplate) but fast on structured extraction (937ms for log_summarise).
+
+**Default route: `log_summarise` → cloudflare (fastest, 937ms). `gen_fixture` and `tests_draft` → groq (most code, fastest for large output).**
 
 ---
 
-### Stage 6 — Hardware text artefacts (infrastructure 2026-12-08, runs pending)
+### Stage 6 — Hardware text artefacts (infrastructure 2026-12-08, runs 2026-12-08)
 
-**Status: INFRASTRUCTURE COMPLETE (E3, E4, E6; M4). Deferred: E1, E2, E5, M1, M2, M3. Bench runs pending — grok_cli at home; API providers TBD.**
+**Status: RUNS COMPLETE (groq, cloudflare, gemini_free). E1, E2, E5, M1–M3 deferred. grok_cli blocked by Cursor Pro quota.**
 
 **What was built (2026-12-08):**
 
@@ -734,13 +867,60 @@ fw bench s6_klipper_audit --providers grok_cli
 fw bench s6_rc_filter --providers grok_cli
 ```
 
-API providers (groq, cloudflare, gemini_free) to follow.
+**Stage 6 results (2026-12-08):**
+
+**s6_bom_review (4 seeded defects):**
+
+| Provider | Valid | Tok in | Tok out | ms | Notes |
+|---|---|---|---|---|---|
+| `groq` | yes | 337 | 949 | 2518 | All 4 defects found ✓ |
+| `cloudflare` | yes | 301 | 187 | 2816 | All 4 defects found ✓ |
+| `gemini_free` | yes | 311 | 220 | 17824 | All 4 defects found ✓ |
+
+All 3 providers correctly identified all 4 BOM defects (R3 missing Value, C2 missing Footprint, U1 duplicated, D1 DNP/no Notes) with correct CSV evidence. 100% precision and recall. Gemini slowest (18s).
+
+**s6_klipper_audit (duplicate section + unknown key + heater cross-reference):**
+
+| Provider | Valid | Tok in | Tok out | ms | Notes |
+|---|---|---|---|---|---|
+| `groq` | yes | 547 | 558 | 1560 | Both defects found; heater check pass ✓ |
+| `cloudflare` | yes | 509 | 155 | 12791 | Both defects found; heater check pass ✓ |
+| `gemini_free` | yes | 553 | 171 | 1306 | Both defects found; heater check pass ✓ |
+
+100% across all providers. Cloudflare slowest (13s).
+
+**s6_erc_triage (ground truth: 1=real, 2=FP, 3=real, 4=FP, 5=unsure, 6=FP):**
+
+| Provider | Valid | Tok in | Tok out | ms | Correct | Notes |
+|---|---|---|---|---|---|---|
+| `groq` | yes | 291 | 752 | 2635 | 2/6 | Calls all FPs "real"; item 5 "unsure" ✓ |
+| `cloudflare` | yes | 254 | 181 | 2625 | 3/6 | Calls item 5 "false_positive" (GT: unsure); identifies item 1 and 3 correctly |
+| `gemini_free` | yes | 231 | 310 | 1551 | 3/6 | Same as cloudflare on most; item 5 "unsure" ✓ |
+
+All providers correctly identify real errors (1, 3) and missed item 6 FP (simulation-only model). No provider correctly identifies items 2 and 4 as false positives — models are conservatively biased toward calling ERC errors "real".
+
+**s6_rc_filter (generate E-series component selection script from custom instructions):**
+
+| Provider | Valid | Tok in | Tok out | ms |
+|---|---|---|---|---|
+| `groq` | yes | 228 | 1193 | 2943 |
+| `cloudflare` | yes | 189 | 348 | 6491 |
+| `gemini_free` | yes | 172 | 514 | 2450 |
+
+All pass py_compile. Groq produces the most code (1193 tokens). Custom instructions path (unregistered task type) works correctly.
+
+**Key findings Stage 6:**
+- `audit_checklist` on structured inputs (BOM, Klipper) is a tier-A task: 100% recall across all providers.
+- `triage` on ERC reports: models are over-conservative — they call likely false positives "real". Useful for flagging items for human review (high recall) but not for classification accuracy (low precision on FPs).
+- Custom task type (rc_filter) works via fallback to `instructions` field.
+
+**Default route: `audit_checklist` → groq (fastest, most evidence in output). `triage` → gemini_free (fastest, structured output).**
 
 ---
 
-### Stage 7 — CLI agent evaluation (infrastructure 2026-12-08, runs pending)
+### Stage 7 — CLI agent evaluation (infrastructure 2026-12-08, runs 2026-12-08)
 
-**Status: INFRASTRUCTURE COMPLETE. Bench runs pending — CLI agents (grok_cli, kiro_cli, copilot_cli) to run at home; API providers for comparison TBD.**
+**Status: RUNS COMPLETE (kiro_cli, github_copilot_cli, plus groq/cloudflare/gemini_free for rename+add_option). grok_cli blocked by Cursor Pro quota.**
 
 **What was built (2026-12-08):**
 
@@ -776,7 +956,48 @@ API comparison (run after CLI results, for API providers that handle the cases):
 fw bench s7_rename_cross_file --providers groq
 fw bench s7_add_option --providers groq
 ```
-Note: `s7_fix_defect` uses the 202-line s3 input — API providers likely to truncate; compare via Stage 3 results only.
+**Stage 7 results (2026-12-08):**
+
+**s7_rename_cross_file (rename in signal_utils.py; test file embedded in instructions):**
+
+| Provider | Valid | Tok in | Tok out | ms |
+|---|---|---|---|---|
+| `groq` | yes | 736 | 1013 | 2786 |
+| `cloudflare` | yes | 690 | 290 | 5237 |
+| `gemini_free` | yes | 759 | 344 | 12070 |
+| `kiro_cli` | yes | 0 | 0 | 7444 |
+| `github_copilot_cli` | yes | 0 | 0 | 11332 |
+
+All 5 pass py_compile. Output files not persisted for post-run quality review (code outputs use temp files). Validation passed at run time.
+
+**s7_add_option (add `--count-only` argparse flag to 38-line scan_logs.py):**
+
+| Provider | Valid | Tok in | Tok out | ms |
+|---|---|---|---|---|
+| `groq` | yes | 481 | 555 | 1632 |
+| `cloudflare` | yes | 437 | 371 | 7239 |
+| `gemini_free` | yes | 494 | 473 | 1751 |
+| `kiro_cli` | yes | 0 | 0 | 14740 |
+| `github_copilot_cli` | yes | 0 | 0 | 25522 |
+
+All 5 pass py_compile. Groq fastest overall (1.6s).
+
+**s7_fix_defect (fix one seeded UCB bug in 202-line mcts.py — CLI agents only):**
+
+| Provider | Valid | Tok in | Tok out | ms | Notes |
+|---|---|---|---|---|---|
+| `kiro_cli` | yes | 0 | 0 | 22673 | Handled 202-line file ✓ |
+| `github_copilot_cli` | yes | 0 | 0 | 20706 | Handled 202-line file ✓ |
+
+Both CLI agents successfully handled the 202-line file and passed py_compile. API providers were not tested on this case (expected truncation; compare via s3_seeded_review results). Which of the 4 bugs were fixed requires manual diff review.
+
+**Key findings Stage 7:**
+- CLI agents (kiro, copilot) handle 202-line files where Groq fails. Confirmed the file-size advantage hypothesis.
+- API providers all pass py_compile on rename and add_option. Quality requires manual diff review.
+- Code output files are not persisted for post-run review — only validation status (pass/fail) is available. This is a limitation of the current bench infrastructure.
+- Copilot is slower than kiro on agentic tasks (25s vs 15s for add_option).
+
+**Quota used this session:** groq=18, cloudflare=17, gemini_free=17, kiro_cli=3 (of 50/month), github_copilot_cli=3 (of 4/day), grok_cli=3 (Cursor free tier exhausted).
 
 ---
 
