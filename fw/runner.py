@@ -26,7 +26,20 @@ from fw.secrets_scan import find_secrets
 from fw.tasks import build_messages, extract_code, extract_json, get_output_kind
 from fw.validate import validate_commands
 
+import re
+_CONSEC_DOCSTRING_RE = re.compile(r'"""[^"]*"""\s*\n\s*"""', re.DOTALL)
+
 log = logging.getLogger("fw.runner")
+
+
+def _quality_warnings(task_type: str, patched: str, original: str) -> list[str]:
+    """Return list of quality warning strings for a code output."""
+    warnings = []
+    if patched.strip() == original.strip():
+        warnings.append("noop — output identical to input, nothing changed")
+    if task_type == "docstrings" and _CONSEC_DOCSTRING_RE.search(patched):
+        warnings.append("consecutive docstrings — worker added docstring without removing existing one-liner")
+    return warnings
 
 
 @dataclass
@@ -120,12 +133,23 @@ def run_task(
             ), state_dir)
 
         line_count = original_content.count("\n") + 1
-        if line_count > 100:
+        if line_count > 300:
             log.warning(
-                "file is %d lines — free models truncate at ~80 lines; "
-                "consider splitting the task or doing it directly",
+                "file is %d lines — very large files risk truncation on all providers; "
+                "consider chunk_lines or splitting the task",
                 line_count,
             )
+        elif line_count > 80:
+            # Warn only if groq is in the candidate list; gemini/cloudflare handle larger files.
+            groq_in_candidates = any(
+                p for p in candidates if "groq" in p.lower()
+            )
+            if groq_in_candidates and task.get("only", "") == "groq":
+                log.warning(
+                    "file is %d lines — groq truncates at ~80 lines; "
+                    "prefer gemini_free or cloudflare for larger files",
+                    line_count,
+                )
 
     output_kind = get_output_kind(task.get("task", "docstrings"))
     last_error = ""
@@ -190,6 +214,9 @@ def run_task(
                 last_error = val_out.strip()
                 log.warning("%s: validation failed", provider_name)
                 continue
+
+            for w in _quality_warnings(task.get("task", ""), patched, original_content):
+                log.warning("%s: quality: %s", provider_name, w)
 
             patch_path = None
             if file_path:
@@ -278,6 +305,9 @@ def run_task(
                 last_error = val_out.strip()
                 log.warning("%s attempt %d: validation failed", provider_name, attempt + 1)
                 continue
+
+            for w in _quality_warnings(task.get("task", ""), patched, original_content):
+                log.warning("%s: quality: %s", provider_name, w)
 
             patch_path = None
             if file_path:

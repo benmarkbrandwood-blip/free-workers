@@ -76,15 +76,36 @@ def cmd_status(args: argparse.Namespace) -> None:
         print(col.format(s.provider, day_used, day_cap, min_used, min_cap))
 
 
+_KNOWN_TASK_TYPES = {
+    "docstrings", "rename", "summarise", "tests_draft", "alternatives",
+    "type_hints", "review", "audit_checklist", "extract_facts", "log_summarise",
+    "triage", "web_search", "fix_defect", "claim_check", "doc_sync", "gen_fixture",
+}
+
+
 def cmd_run(args: argparse.Namespace) -> None:
     from fw.runner import run_task
 
-    task_path = Path(args.task_file)
-    if not task_path.exists():
-        print(f"fw: task file not found: {task_path}", file=sys.stderr)
-        sys.exit(1)
+    first = args.task_args[0]
+    rest = args.task_args[1:]
 
-    task = json.loads(task_path.read_text())
+    if first in _KNOWN_TASK_TYPES:
+        # Shorthand: fw run <task_type> [file] [file...]
+        task: dict = {"task": first, "sensitivity": args.sensitivity}
+        if rest:
+            task["files"] = rest
+        if args.instructions:
+            task["instructions"] = args.instructions
+        if args.only:
+            task["only"] = args.only
+        if args.allow_scarce:
+            task["allow_scarce"] = True
+    else:
+        task_path = Path(first)
+        if not task_path.exists():
+            print(f"fw: task file not found: {task_path}", file=sys.stderr)
+            sys.exit(1)
+        task = json.loads(task_path.read_text())
     providers = _load_providers()
     tracker = QuotaTracker()
     state_dir = Path(args.state_dir) if args.state_dir else None
@@ -208,6 +229,26 @@ def cmd_discard(args: argparse.Namespace) -> None:
     print(f"discarded {args.run_id}")
 
 
+def cmd_accept(args: argparse.Namespace) -> None:
+    """Stamp accepted_at on a text/json run record (the acceptance path for non-code outputs)."""
+    state_dir = Path(args.state_dir) if args.state_dir else None
+    runs_dir = (state_dir or Path.cwd() / "state") / "runs"
+    run_file = runs_dir / f"{args.run_id}.json"
+    if not run_file.exists():
+        print(f"fw: run record not found: {args.run_id}", file=sys.stderr)
+        sys.exit(1)
+    run_data = json.loads(run_file.read_text())
+    if run_data.get("status") != "ok":
+        print(f"fw: run {args.run_id} status is {run_data.get('status')!r}; can only accept ok runs", file=sys.stderr)
+        sys.exit(1)
+    if run_data.get("applied_at") or run_data.get("accepted_at"):
+        print(f"fw: run {args.run_id} already resolved", file=sys.stderr)
+        sys.exit(1)
+    run_data["accepted_at"] = datetime.now(timezone.utc).isoformat()
+    run_file.write_text(json.dumps(run_data, indent=2))
+    print(f"accepted {args.run_id}")
+
+
 def cmd_bench(args: argparse.Namespace) -> None:
     from fw.bench import list_cases, load_results, print_table, run_case, run_stage
 
@@ -318,14 +359,14 @@ def cmd_report(args: argparse.Namespace) -> None:
     if summary.start_date and summary.end_date:
         date_range = f"  ({summary.start_date} – {summary.end_date})"
 
-    col = "{:<24} {:>6} {:>5} {:>7} {:>8} {:>10} {:>8} {:>10} {:>11}"
-    print(col.format("PROVIDER", "TOTAL", "OK", "FAILED", "APPLIED", "DISCARDED", "PENDING", "TOKENS IN", "TOKENS OUT"))
-    print("-" * 100)
+    col = "{:<24} {:>6} {:>5} {:>7} {:>8} {:>9} {:>10} {:>8} {:>10} {:>11}"
+    print(col.format("PROVIDER", "TOTAL", "OK", "FAILED", "APPLIED", "ACCEPTED", "DISCARDED", "PENDING", "TOKENS IN", "TOKENS OUT"))
+    print("-" * 110)
 
     for s in summary.by_provider:
         print(col.format(
             s.provider, s.total, s.ok, s.failed,
-            s.applied, s.discarded, s.pending,
+            s.applied, s.accepted, s.discarded, s.pending,
             s.tokens_in, s.tokens_out,
         ))
 
@@ -333,29 +374,31 @@ def cmd_report(args: argparse.Namespace) -> None:
     ok_total = sum(s.ok for s in summary.by_provider)
     failed_total = sum(s.failed for s in summary.by_provider)
     applied_total = sum(s.applied for s in summary.by_provider)
+    accepted_total = sum(s.accepted for s in summary.by_provider)
     discarded_total = sum(s.discarded for s in summary.by_provider)
     print(f"Total {summary.total_runs} runs{date_range} — {ok_total} ok, {failed_total} failed")
     print(f"Tokens delegated: {summary.tokens_in_total:,} in / {summary.tokens_out_total:,} out")
     if ok_total > 0:
-        rate = int(100 * applied_total / ok_total)
-        print(f"Acceptance rate: {rate}% ({applied_total}/{ok_total} ok runs applied, {discarded_total} discarded)")
+        kept = applied_total + accepted_total
+        rate = int(100 * kept / ok_total)
+        print(f"Acceptance rate: {rate}% ({applied_total} applied + {accepted_total} accepted = {kept}/{ok_total} ok runs kept, {discarded_total} discarded)")
 
     if summary.by_task:
         print()
-        col2 = "{:<26} {:>6} {:>5} {:>8} {:>10} {:>8} {:>12}"
-        print(col2.format("TASK TYPE", "TOTAL", "OK", "APPLIED", "DISCARDED", "PENDING", "ACCEPTANCE"))
-        print("-" * 80)
+        col2 = "{:<26} {:>6} {:>5} {:>8} {:>9} {:>10} {:>8} {:>12}"
+        print(col2.format("TASK TYPE", "TOTAL", "OK", "APPLIED", "ACCEPTED", "DISCARDED", "PENDING", "ACCEPTANCE"))
+        print("-" * 90)
         for t in summary.by_task:
             rate = f"{t.acceptance_rate}%" if t.ok > 0 else "--"
-            print(col2.format(t.task[:25], t.total, t.ok, t.applied, t.discarded, t.pending, rate))
+            print(col2.format(t.task[:25], t.total, t.ok, t.applied, t.accepted, t.discarded, t.pending, rate))
 
     if summary.by_task_provider:
         print()
-        col3 = "{:<20} {:<22} {:>6} {:>5} {:>8} {:>10}"
-        print(col3.format("TASK", "PROVIDER", "TOTAL", "OK", "APPLIED", "DISCARDED"))
-        print("-" * 76)
+        col3 = "{:<20} {:<22} {:>6} {:>5} {:>8} {:>9} {:>10}"
+        print(col3.format("TASK", "PROVIDER", "TOTAL", "OK", "APPLIED", "ACCEPTED", "DISCARDED"))
+        print("-" * 85)
         for tp in summary.by_task_provider:
-            print(col3.format(tp.task[:19], tp.provider[:21], tp.total, tp.ok, tp.applied, tp.discarded))
+            print(col3.format(tp.task[:19], tp.provider[:21], tp.total, tp.ok, tp.applied, tp.accepted, tp.discarded))
 
     if summary.discard_reasons:
         print()
@@ -378,8 +421,18 @@ def main() -> None:
     sub.add_parser("providers", help="List configured providers and key status")
     sub.add_parser("status", help="Show quota remaining per provider")
 
-    p_run = sub.add_parser("run", help="Run a task from a JSON file")
-    p_run.add_argument("task_file", help="Path to task JSON file")
+    p_run = sub.add_parser(
+        "run",
+        help="Run a task: JSON file OR shorthand task_type [file...]",
+    )
+    p_run.add_argument(
+        "task_args", nargs="+", metavar="TASK",
+        help="JSON file, OR: TASK_TYPE [FILE [FILE...]]",
+    )
+    p_run.add_argument("--only", default="", help="Pin to this provider (overrides routing)")
+    p_run.add_argument("--sensitivity", default="P2", help="Privacy level: P0, P1, or P2 (default P2)")
+    p_run.add_argument("--instructions", default="", help="Extra instructions for shorthand tasks")
+    p_run.add_argument("--allow-scarce", action="store_true", dest="allow_scarce", help="Include scarce CLI providers")
     p_run.add_argument("--state-dir", default=None, help="Override state directory")
 
     p_review = sub.add_parser("review", help="Print the diff for a completed run")
@@ -394,6 +447,10 @@ def main() -> None:
     p_discard.add_argument("run_id", help="Run ID to discard")
     p_discard.add_argument("--reason", default="", help="Why the patch was discarded (recorded for fw report)")
     p_discard.add_argument("--state-dir", default=None, help="Override state directory")
+
+    p_accept = sub.add_parser("accept", help="Mark a text/json output as accepted (resolves pending state)")
+    p_accept.add_argument("run_id", help="Run ID to accept")
+    p_accept.add_argument("--state-dir", default=None, help="Override state directory")
 
     p_verify = sub.add_parser("verify", help="Send a test prompt to each enabled provider")
     # --scarce removed: CLI providers are now always verified
@@ -434,6 +491,8 @@ def main() -> None:
         cmd_apply(args)
     elif args.command == "discard":
         cmd_discard(args)
+    elif args.command == "accept":
+        cmd_accept(args)
     elif args.command == "verify":
         cmd_verify(args)
     elif args.command == "report":

@@ -179,5 +179,29 @@ def fw_discard(run_id: str, discard_reason: str = "") -> str:
     return f"discarded {run_id}"
 
 
+@mcp.tool(description=(
+    "Mark a text or JSON output as accepted. "
+    "Call after fw_review when the output is correct — this resolves the pending state "
+    "for summarise, web_search, audit_checklist and other non-code task types. "
+    "For code patches, use fw_apply instead."
+))
+def fw_accept(run_id: str) -> str:
+    """Stamp accepted_at on a text/json run record."""
+    run_file = _state_dir() / "runs" / f"{run_id}.json"
+    if not run_file.exists():
+        return f"error: run record not found: {run_id}"
+    try:
+        run = json.loads(run_file.read_text())
+    except Exception as e:
+        return f"error reading run record: {e}"
+    if run.get("status") != "ok":
+        return f"error: run {run_id} has status {run.get('status')!r}; can only accept ok runs"
+    if run.get("applied_at") or run.get("accepted_at"):
+        return f"run {run_id} is already resolved"
+    run["accepted_at"] = datetime.now(timezone.utc).isoformat()
+    run_file.write_text(json.dumps(run, indent=2))
+    return f"accepted {run_id}"
+
+
 if __name__ == "__main__":
     asyncio.run(mcp.run_stdio_async())

@@ -15,6 +15,7 @@ class ProviderStats:
     failed: int = 0
     refused: int = 0
     applied: int = 0
+    accepted: int = 0
     discarded: int = 0
     pending: int = 0
     tokens_in: int = 0
@@ -28,12 +29,13 @@ class TaskTypeStats:
     ok: int = 0
     failed: int = 0
     applied: int = 0
+    accepted: int = 0
     discarded: int = 0
     pending: int = 0
 
     @property
     def acceptance_rate(self) -> int:
-        return int(100 * self.applied / self.ok) if self.ok > 0 else 0
+        return int(100 * (self.applied + self.accepted) / self.ok) if self.ok > 0 else 0
 
 
 @dataclass
@@ -43,6 +45,7 @@ class TaskProviderStats:
     total: int = 0
     ok: int = 0
     applied: int = 0
+    accepted: int = 0
     discarded: int = 0
 
 
@@ -114,6 +117,10 @@ def load_report(state_dir: Path | None = None) -> ReportSummary:
                 s.applied += 1
                 t.applied += 1
                 tp.applied += 1
+            elif data.get("accepted_at"):
+                s.accepted += 1
+                t.accepted += 1
+                tp.accepted += 1
             elif data.get("discarded_at"):
                 s.discarded += 1
                 t.discarded += 1

@@ -25,11 +25,11 @@ ROOT = Path(__file__).parent.parent
 # (a) Tool registration
 # ---------------------------------------------------------------------------
 
-def test_mcp_has_five_tools():
+def test_mcp_has_six_tools():
     from fw.mcp_server import mcp
     tools = asyncio.run(mcp.list_tools())
     names = {t.name for t in tools}
-    assert names == {"fw_run", "fw_status", "fw_review", "fw_apply", "fw_discard"}
+    assert names == {"fw_run", "fw_status", "fw_review", "fw_apply", "fw_discard", "fw_accept"}
 
 
 def test_mcp_server_importable():
