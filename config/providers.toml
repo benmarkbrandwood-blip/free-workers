@@ -198,3 +198,22 @@ allow_scarce    = true
 
 # mistral: DROPPED 2026-12-05. Free mode has no API usage (402/2314, 429/1300).
 #   Source: docs/Free-tier Provider Verification... .md
+
+# ---------------------------------------------------------------------------
+# Task routing table (bench-derived, 2026-12-08)
+# Default provider order per task type. Precedence: only > task.prefer > task_routes > score.
+# ---------------------------------------------------------------------------
+
+[task_routes]
+docstrings      = ["gemini_free", "cloudflare", "groq"]
+rename          = ["groq", "cloudflare", "gemini_free"]
+type_hints      = ["gemini_free", "cloudflare", "groq"]
+tests_draft     = ["gemini_free", "groq", "cloudflare"]
+review          = ["gemini_free", "cloudflare"]           # groq fails on >100-line files
+audit_checklist = ["groq", "cloudflare", "gemini_free"]
+extract_facts   = ["gemini_free", "cloudflare"]           # groq collapses newlines
+log_summarise   = ["groq", "cloudflare", "gemini_free"]
+triage          = ["cloudflare", "gemini_free", "groq"]
+summarise       = ["gemini_free", "groq", "cloudflare"]
+alternatives    = ["groq", "gemini_free", "cloudflare"]
+fix_defect      = ["kiro_cli", "github_copilot_cli"]      # allow_scarce required

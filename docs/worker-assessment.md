@@ -1,6 +1,6 @@
 # Free Worker Assessment
 
-**Last tested:** 2026-12-06 · Task: `docstrings` on a 38-line Python utility file
+**Last updated:** 2026-12-08 · Manual `docstrings` test (2026-12-06) + bench evaluation Stages 1–7 (2026-12-08)
 
 All results are based on empirical runs; quality is judged on docstring accuracy, type annotation precision, and whether the output requires editing before applying.
 
@@ -11,8 +11,8 @@ All results are based on empirical runs; quality is judged on docstring accuracy
 | Provider | Kind | Quota | Quality | Reliable | Best for |
 |---|---|---|---|---|---|
 | `gemini_free` | API | unlimited | ★★★★★ | Yes | All tasks — primary choice |
-| `kiro_cli` | CLI | 45/day | ★★★★½ | Yes | Docstrings, modern Python syntax |
-| `grok_cli` | CLI | unlimited | ★★★★½ | Mostly | Docstrings, natural descriptions |
+| `kiro_cli` | CLI | 50/month | ★★★★½ | Yes | Docstrings, fix_defect |
+| `grok_cli` | CLI | ~3–4/session | ★★★★½ | Mostly | Docstrings, natural descriptions |
 | `groq` | API | 900/day | ★★★★ | Yes | Small code files only |
 | `cloudflare` | API | unlimited | ★★★½ | Yes | Fallback when Gemini is slow |
 | `github_copilot_cli` | CLI | 4/day | ★★★½ | Yes | Emergency fallback only |
@@ -46,7 +46,7 @@ All results are based on empirical runs; quality is judged on docstring accuracy
 
 ### `kiro_cli` — Kiro CLI (CLI)
 **Status:** Enabled, verified working  
-**Quota:** 45/day  
+**Quota:** 50 credits/month (no card required)  
 **Needs:** `kiro-cli` binary installed; privacy opt-out in Settings > User > Application > Telemetry (uncheck Data Sharing)
 
 **Strengths:**
@@ -69,23 +69,23 @@ All results are based on empirical runs; quality is judged on docstring accuracy
 
 ### `grok_cli` — Grok CLI (CLI)
 **Status:** Enabled, Grok 4.7 confirmed working  
-**Quota:** Unlimited  
+**Quota:** ~3–4 calls/session — exhausts quickly ("Get Cursor Pro" error). The `grok` binary is Cursor's agent CLI, not a standalone xAI tool. Free tier uses Cursor's quota.  
 **Needs:** `grok` binary installed  
 
 **Strengths:**
-- Unlimited quota
 - Excellent natural-language descriptions ("restrict a value to an inclusive range" for `clamp`)
 - No unsolicited imports
 - Includes mathematical formulas in Returns
 
 **Weaknesses:**
-- One `python -m py_compile` validation failure observed on first run — possibly intermittent, second run clean. Root cause not yet confirmed.
+- **Very limited quota** — treat as scarce (`allow_scarce` required); at most 1 bench stage per session
+- One `python -m py_compile` validation failure observed on first run — possibly intermittent, second run clean
 - Free tier / training policy unverified — treat as P2 only until confirmed
 
 **Observed output style:** Plain `float` types, prose-heavy Returns descriptions, no imports added.
 
-**Use for:** `docstrings` without strict validation. Run with validation; if it fails once, retry.  
-**Avoid:** Tasks needing guaranteed first-try success in automated pipelines.
+**Use for:** `docstrings` without strict validation; `alternatives` (fast, natural prose). Use sparingly.  
+**Avoid:** Tasks needing guaranteed first-try success. Burn quota on bench only when necessary.
 
 ---
 
@@ -190,11 +190,16 @@ The runner logs a warning at > 100 lines. A diff that removes large sections is 
 
 | Task | Notes |
 |---|---|
-| `docstrings` | ★ Best task type. All providers pass. Gemini and Kiro highest quality. |
-| `rename` | Should work well — simpler than docstrings. Not yet empirically tested. |
+| `docstrings` | ★ Best task type. All providers pass. Gemini and Kiro highest quality. Bench: 6/7 providers passed py_compile (s1). |
+| `rename` | ★ Works well. Groq fastest (2.2s bench). Gemini and Cloudflare solid. |
+| `review` | JSON output of `[{line, severity, message, quote}]`. Gemini and Cloudflare both give precision=1.00, recall=0.75 on seeded bugs. Groq fails on files >100 lines. Use gemini_free first. |
 | `tests_draft` | Output is a *new* test file, not a modification. Set `files` to the target test file path, not the source. Needs care. |
-| `summarise` | Not yet tested. No code block needed — different output format. |
-| `alternatives` | Not yet tested. Returns numbered list, no code block. |
+| `summarise` | Text output. Gemini first choice; fast and complete. |
+| `alternatives` | Numbered list, no code block. Groq produces natural prose fast. |
+| `extract_facts` | Groq collapses newlines — output loses structure. Use gemini_free or cloudflare. |
+| `fix_defect` | kiro_cli preferred; falls back to github_copilot_cli. Both `allow_scarce`. |
+
+For the full routing table (which provider to use for each task type), see `config/providers.toml` `[task_routes]` section or §8 of CLAUDE.md.
 
 ---
 
@@ -202,7 +207,7 @@ The runner logs a warning at > 100 lines. A diff that removes large sections is 
 
 | Provider | Issue | Status |
 |---|---|---|
-| `grok_cli` | One `py_compile` validation failure on first run (second run clean) | Monitor — possibly intermittent |
+| `grok_cli` | Cursor quota (~3–4/session); one `py_compile` failure on first run | Treat as scarce; at most 1 bench stage/session |
 | `groq` | Returns empty on over-instrumented prompts ("MUST", extra caps) | Avoid changing system prompt |
 | `local_ollama` | Times out consistently (GPU busy / too slow) | Use only when Librarian is idle |
 | `codex` | Requires paid OPENAI_API_KEY | Disabled |

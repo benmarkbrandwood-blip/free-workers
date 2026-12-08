@@ -33,6 +33,15 @@ def get_provider(name: str, config_dir: Path | None = None) -> dict:
     return providers[name]
 
 
+def load_task_routes(config_dir: Path | None = None) -> dict[str, list[str]]:
+    """Return the [task_routes] table from providers.toml (empty dict if absent)."""
+    p = (config_dir or _config_dir()) / "providers.toml"
+    if not p.exists():
+        return {}
+    with p.open("rb") as f:
+        return tomllib.load(f).get("task_routes", {})
+
+
 def load_policy(config_dir: Path | None = None) -> dict:
     p = (config_dir or _config_dir()) / "policy.toml"
     if not p.exists():

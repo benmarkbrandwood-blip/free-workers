@@ -66,11 +66,16 @@ def run_task(
     )
     files = task.get("files", [])
 
+    from fw.config import load_task_routes
     from fw.verify import load_verify_cache
     latency_cache = load_verify_cache(state_dir)
+    task_routes = load_task_routes()
 
     try:
-        candidates = pick_providers(task, providers, tracker, latency_cache=latency_cache)
+        candidates = pick_providers(
+            task, providers, tracker,
+            latency_cache=latency_cache, task_routes=task_routes,
+        )
     except SecretDetectedError as e:
         return _done(RunResult(
             run_id=run_id, provider=None, status="refused",

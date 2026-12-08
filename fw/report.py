@@ -37,6 +37,16 @@ class TaskTypeStats:
 
 
 @dataclass
+class TaskProviderStats:
+    task: str
+    provider: str
+    total: int = 0
+    ok: int = 0
+    applied: int = 0
+    discarded: int = 0
+
+
+@dataclass
 class ReportSummary:
     total_runs: int
     by_provider: list[ProviderStats]
@@ -47,6 +57,7 @@ class ReportSummary:
     discard_reasons: list[dict] = field(default_factory=list)
     # Each entry: {run_id, provider, task, reason}
     by_task: list[TaskTypeStats] = field(default_factory=list)
+    by_task_provider: list[TaskProviderStats] = field(default_factory=list)
 
 
 def load_report(state_dir: Path | None = None) -> ReportSummary:
@@ -64,6 +75,7 @@ def load_report(state_dir: Path | None = None) -> ReportSummary:
 
     stats: dict[str, ProviderStats] = {}
     task_stats: dict[str, TaskTypeStats] = {}
+    task_provider_stats: dict[tuple[str, str], TaskProviderStats] = {}
     tokens_in_total = 0
     tokens_out_total = 0
     discard_reasons: list[dict] = []
@@ -82,22 +94,30 @@ def load_report(state_dir: Path | None = None) -> ReportSummary:
             stats[provider_key] = ProviderStats(provider=provider_key)
         if task_name not in task_stats:
             task_stats[task_name] = TaskTypeStats(task=task_name)
+        tp_key = (task_name, provider_key)
+        if tp_key not in task_provider_stats:
+            task_provider_stats[tp_key] = TaskProviderStats(task=task_name, provider=provider_key)
 
         s = stats[provider_key]
         t = task_stats[task_name]
+        tp = task_provider_stats[tp_key]
         s.total += 1
         t.total += 1
+        tp.total += 1
 
         status = data.get("status", "")
         if status == "ok":
             s.ok += 1
             t.ok += 1
+            tp.ok += 1
             if data.get("applied_at"):
                 s.applied += 1
                 t.applied += 1
+                tp.applied += 1
             elif data.get("discarded_at"):
                 s.discarded += 1
                 t.discarded += 1
+                tp.discarded += 1
                 reason = data.get("discard_reason", "")
                 if reason:
                     discard_reasons.append({
@@ -135,6 +155,10 @@ def load_report(state_dir: Path | None = None) -> ReportSummary:
         end_date=end_date,
         discard_reasons=discard_reasons,
         by_task=sorted(task_stats.values(), key=lambda t: t.total, reverse=True),
+        by_task_provider=sorted(
+            task_provider_stats.values(),
+            key=lambda tp: (tp.task, tp.provider),
+        ),
     )
 
 

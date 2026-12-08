@@ -9,7 +9,7 @@ Rules applied in order:
   2. Disabled providers are skipped.
   3. Sensitive tasks (sensitivity != "normal") → local_ollama only.
   4. Providers over quota → skipped.
-  5. Apply prefer list from task request.
+  5. Order: only > task.prefer > task_routes (config default) > _score_provider.
 """
 
 from __future__ import annotations
@@ -49,6 +49,7 @@ def pick_providers(
     providers: dict,
     tracker: QuotaTracker,
     latency_cache: dict | None = None,
+    task_routes: dict | None = None,
 ) -> list[str]:
     """
     Return an ordered list of provider names suitable for this task.
@@ -73,6 +74,8 @@ def pick_providers(
     sensitivity = task.get("sensitivity", "normal")
     task_level = _SENSITIVITY_LEVEL.get(sensitivity, 0)  # unknown → strictest
     prefer: list[str] = task.get("prefer", [])
+    if not prefer and task_routes:
+        prefer = task_routes.get(task.get("task", ""), [])
     only: str = task.get("only", "")
 
     candidates: list[str] = []

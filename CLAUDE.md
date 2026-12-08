@@ -151,17 +151,44 @@ fw run <request.json>
 
 ## 8. Using Free Workers
 
-Use `fw_run` (MCP tool) or `fw run` (CLI) for small, single-file, checkable tasks: docstrings, type hints, renames, summaries, test drafts, format passes. Never delegate design, multi-file changes, security code, or anything sensitive (P0).
+Use `fw_run` (MCP tool) or `fw run` (CLI) for small, single-file, checkable tasks. Never delegate design, multi-file changes, security code, or anything sensitive (P0).
+
+**Decision flowchart:**
+
+```
+Is the task sensitive / P0 or P1? → do it yourself (local_ollama only for P0/P1)
+Is the file > 100 lines?          → try once; discard if diff removes large sections
+Does the task have "only"?        → that provider is used exclusively
+Does the task have "prefer"?      → that list is used as ordered preference
+Otherwise                         → task_routes default order applies (see table below)
+```
+
+**Default provider order by task type** (from bench results, 2026-12-08):
+
+| Task type        | First choice    | Fallbacks                        | Notes                          |
+|------------------|-----------------|----------------------------------|--------------------------------|
+| `docstrings`     | gemini_free     | cloudflare, groq                 |                                |
+| `rename`         | groq            | cloudflare, gemini_free          |                                |
+| `type_hints`     | gemini_free     | cloudflare, groq                 |                                |
+| `tests_draft`    | gemini_free     | groq, cloudflare                 |                                |
+| `review`         | gemini_free     | cloudflare                       | groq fails on >100-line files  |
+| `audit_checklist`| groq            | cloudflare, gemini_free          |                                |
+| `extract_facts`  | gemini_free     | cloudflare                       | groq collapses newlines        |
+| `log_summarise`  | groq            | cloudflare, gemini_free          |                                |
+| `triage`         | cloudflare      | gemini_free, groq                |                                |
+| `summarise`      | gemini_free     | groq, cloudflare                 |                                |
+| `alternatives`   | groq            | gemini_free, cloudflare          |                                |
+| `fix_defect`     | kiro_cli        | github_copilot_cli               | allow_scarce required          |
 
 **Workflow:**
 1. `fw_status` — check quota. If none left, do the task directly.
-2. `fw_run(task_json)` — delegate. All enabled providers are considered automatically.
+2. `fw_run(task_json)` — delegate. Router applies the table above automatically.
 3. `fw_review(run_id)` — always read the diff before applying.
 4. `fw_apply(run_id)` — apply only if the diff looks correct. Run tests after.
 5. `fw_discard(run_id)` — discard if the output is wrong.
 
 **Rules:**
-- **File size guideline: ≤ 100 lines for reliability.** Free models (confirmed on Groq) silently truncate output after ~80 lines for large files. Code files under 100 lines work reliably. For larger files: try once, then fall back to 100 lines if the output is truncated. CLI agents may handle larger files better than API providers — test before concluding a file is too large. The runner logs a warning for files > 100 lines.
+- **File size guideline: ≤ 100 lines for reliability.** Free models (confirmed on Groq) silently truncate output after ~80 lines for large files. For larger files: try once, then fall back to 100 lines if the output is truncated. CLI agents may handle larger files better than API providers.
 - Good targets: `docstrings` or `rename` on small code files (utils, single-purpose modules). Bad targets: docs, plans, large reference files, any file you would not read in one screen.
 - Always `fw_review` and check that the diff does not *remove* large sections — truncation looks like a large deletion, not an error.
 - If a worker fails twice, do the task yourself. Do not retry further.

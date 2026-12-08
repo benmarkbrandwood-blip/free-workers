@@ -349,6 +349,14 @@ def cmd_report(args: argparse.Namespace) -> None:
             rate = f"{t.acceptance_rate}%" if t.ok > 0 else "--"
             print(col2.format(t.task[:25], t.total, t.ok, t.applied, t.discarded, t.pending, rate))
 
+    if summary.by_task_provider:
+        print()
+        col3 = "{:<20} {:<22} {:>6} {:>5} {:>8} {:>10}"
+        print(col3.format("TASK", "PROVIDER", "TOTAL", "OK", "APPLIED", "DISCARDED"))
+        print("-" * 76)
+        for tp in summary.by_task_provider:
+            print(col3.format(tp.task[:19], tp.provider[:21], tp.total, tp.ok, tp.applied, tp.discarded))
+
     if summary.discard_reasons:
         print()
         print(f"Discard reasons ({len(summary.discard_reasons)} of {discarded_total} discards have notes):")
