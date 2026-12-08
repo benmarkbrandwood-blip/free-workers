@@ -70,7 +70,18 @@ Write a task JSON file:
 {
   "task": "docstrings",
   "files": ["fw/quota.py"],
-  "request": "Add Google-style docstrings to all public functions."
+  "sensitivity": "P2"
+}
+```
+
+Web search (kiro_cli, real-time):
+
+```json
+{
+  "task": "web_search",
+  "sensitivity": "P2",
+  "allow_scarce": true,
+  "instructions": "What is the latest stable Python release and when was it released?"
 }
 ```
 
@@ -111,6 +122,7 @@ fw_discard(run_id, discard_reason="truncated — file too long")
 | `summarise`      | Summarise a file or document                           |
 | `alternatives`   | Generate alternative implementations                   |
 | `fix_defect`     | Fix a described defect (CLI agents only, scarce quota) |
+| `web_search`     | Search the web and return current information (kiro_cli only, scarce quota) |
 
 **File size guideline: 100 lines or fewer.** Free API models silently truncate
 output for larger files. Always check that `fw review` does not show large

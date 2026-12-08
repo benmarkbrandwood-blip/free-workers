@@ -38,7 +38,7 @@ Runs a task on a free-tier provider. `task_json` is a JSON object string.
 
 | Field | Type | Required | Description |
 |---|---|---|---|
-| `task` | str | yes | Template name: `docstrings`, `rename`, `summarise`, `tests_draft`, `alternatives`, `review`, `audit_checklist`, `extract_facts`, `log_summarise`, `triage`, `type_hints`, `fix_defect` |
+| `task` | str | yes | Template name: `docstrings`, `rename`, `summarise`, `tests_draft`, `alternatives`, `review`, `audit_checklist`, `extract_facts`, `log_summarise`, `triage`, `type_hints`, `fix_defect`, `web_search` |
 | `files` | list[str] | no | Absolute paths to source files |
 | `sensitivity` | str | no | `"normal"` (P2), `"P1"`, `"P0"` / `"sensitive"`. Default: `"normal"` |
 | `validate` | list[str] | no | Allow-listed commands to run against the patched output |

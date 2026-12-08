@@ -347,11 +347,18 @@ Inputs stored up to 60 days for abuse detection regardless of opt-out.
 
 **Subprocess call:**
 ```python
-["kiro-cli", "chat", "--no-interactive", "--output-format", "plain", PROMPT]
+["kiro-cli", "chat", "--no-interactive", "--trust-tools=web_search", PROMPT]
 ```
 Kiro's headless mode is explicitly designed for CI/CD and scripting. The
-`--no-interactive` flag prevents prompts. Use `--trust-tools=<ids>` to allow
-specific tool calls without approval, or omit for answer-only mode.
+`--no-interactive` flag prevents prompts. `--trust-tools=web_search` grants
+real-time web search without opening up other tool permissions (file writes,
+shell commands, etc.). Kiro runs in an isolated temp dir regardless, but the
+scoped flag is an extra safety layer.
+
+**Web search capability:** Kiro (Claude Sonnet 4.5 / Qwen3 Coder backend) has
+real-time web access via a `web_search` tool. Use `"task": "web_search"` with
+`"allow_scarce": true` and your query in `instructions`. Verified 2026-12-09:
+returns live results with source URLs.
 
 **Auth:** Via `kiro-cli` interactive login (already done). API key mode
 available for headless environments — set `KIRO_API_KEY` env var.
