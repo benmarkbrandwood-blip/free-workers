@@ -74,23 +74,44 @@ def run_case(
     state_dir = _bench_state_dir()
     results: list[BenchResult] = []
 
+    chunk_lines = task.get("chunk_lines", 0)
+
     for provider_name in provider_names:
         task_copy = dict(task)
         task_copy["only"] = provider_name
 
-        t_start = time.monotonic()
-        result = run_task(task_copy, providers, tracker, state_dir=state_dir)
-        latency_ms = int((time.monotonic() - t_start) * 1000)
+        if chunk_lines > 0:
+            merged, tokens_in, tokens_out, latency_ms, status, error, run_id = (
+                _run_chunked_json(task_copy, chunk_lines, providers, tracker, state_dir)
+            )
+            output_path: str | None = None
+            if merged is not None:
+                outputs_dir = state_dir / "outputs"
+                outputs_dir.mkdir(parents=True, exist_ok=True)
+                out = outputs_dir / f"{run_id}_merged.json"
+                out.write_text(json.dumps(merged, indent=2))
+                output_path = str(out)
+            validation_passed = status == "ok"
+        else:
+            t_start = time.monotonic()
+            result = run_task(task_copy, providers, tracker, state_dir=state_dir)
+            latency_ms = int((time.monotonic() - t_start) * 1000)
+            run_id = result.run_id
+            status = result.status
+            error = result.error
+            tokens_in = result.tokens_in
+            tokens_out = result.tokens_out
+            validation_passed = result.validation_passed
 
-        # For code tasks, patched content is at patches/<run_id>_patched<ext>
-        output_path = result.output_path
-        output_kind = get_output_kind(task.get("task", "docstrings"))
-        if output_kind == "code" and result.status == "ok" and result.patch_path:
-            files = task.get("files", [])
-            suffix = Path(files[0]).suffix if files else ""
-            patched = state_dir / "patches" / f"{result.run_id}_patched{suffix}"
-            if patched.exists():
-                output_path = str(patched)
+            # For code tasks, patched content is at patches/<run_id>_patched<ext>
+            output_path = result.output_path
+            output_kind = get_output_kind(task.get("task", "docstrings"))
+            if output_kind == "code" and status == "ok" and result.patch_path:
+                files = task.get("files", [])
+                suffix = Path(files[0]).suffix if files else ""
+                patched = state_dir / "patches" / f"{run_id}_patched{suffix}"
+                if patched.exists():
+                    output_path = str(patched)
 
         precision = recall = None
         score_line_tol = task.get("score_line_tol", 10)
@@ -101,8 +122,6 @@ def run_case(
                 output_data = json.loads(Path(output_path).read_text())
                 if isinstance(output_data, list) and isinstance(gt, list) and gt:
                     if "quote" in gt[0]:
-                        # Quote matching is more reliable than line numbers;
-                        # prefer it when GT includes both quote and line fields.
                         source_text = ""
                         files = task.get("files", [])
                         if files:
@@ -119,14 +138,14 @@ def run_case(
         br = BenchResult(
             case_id=case_id,
             provider=provider_name,
-            run_id=result.run_id,
-            status=result.status,
-            validation_passed=result.validation_passed,
-            tokens_in=result.tokens_in,
-            tokens_out=result.tokens_out,
+            run_id=run_id,
+            status=status,
+            validation_passed=validation_passed,
+            tokens_in=tokens_in,
+            tokens_out=tokens_out,
             latency_ms=latency_ms,
             timestamp=datetime.now(timezone.utc).isoformat(),
-            error=result.error,
+            error=error,
             precision=precision,
             recall=recall,
             output_path=output_path,
@@ -135,6 +154,77 @@ def run_case(
         _save_result(br)
 
     return results
+
+
+def _run_chunked_json(
+    task: dict,
+    chunk_lines: int,
+    providers: dict,
+    tracker: QuotaTracker,
+    state_dir: Path,
+) -> tuple[list | None, int, int, int, str, str, str]:
+    """Run a JSON task over file content split into chunks of chunk_lines lines.
+
+    Returns (merged_list, tokens_in, tokens_out, latency_ms, status, error, run_id).
+    merged_list is None on total failure. Partial results from successful chunks
+    are included even if some chunks fail.
+    """
+    import tempfile
+
+    files = task.get("files", [])
+    if not files:
+        return None, 0, 0, 0, "failed", "no files for chunked run", ""
+
+    src = _project_root() / files[0]
+    if not src.exists():
+        return None, 0, 0, 0, "failed", f"file not found: {files[0]}", ""
+
+    lines = src.read_text().splitlines(keepends=True)
+    chunks = [
+        "".join(lines[i: i + chunk_lines])
+        for i in range(0, len(lines), chunk_lines)
+    ]
+
+    chunks_dir = state_dir / "chunks"
+    chunks_dir.mkdir(parents=True, exist_ok=True)
+
+    merged: list = []
+    tokens_in_total = tokens_out_total = latency_total = 0
+    overall_status = "ok"
+    last_error = ""
+    last_run_id = ""
+
+    for chunk_text in chunks:
+        with tempfile.NamedTemporaryFile(
+            mode="w", suffix=src.suffix, delete=False, dir=chunks_dir
+        ) as f:
+            f.write(chunk_text)
+            tmp = Path(f.name)
+
+        chunk_task = dict(task)
+        chunk_task["files"] = [str(tmp)]
+
+        t0 = time.monotonic()
+        result = run_task(chunk_task, providers, tracker, state_dir=state_dir)
+        latency_total += int((time.monotonic() - t0) * 1000)
+        tmp.unlink(missing_ok=True)
+
+        last_run_id = result.run_id
+        tokens_in_total += result.tokens_in
+        tokens_out_total += result.tokens_out
+
+        if result.status == "ok" and result.output_path:
+            try:
+                chunk_data = json.loads(Path(result.output_path).read_text())
+                if isinstance(chunk_data, list):
+                    merged.extend(chunk_data)
+            except Exception:
+                pass
+        elif result.status != "ok":
+            overall_status = result.status
+            last_error = result.error
+
+    return merged, tokens_in_total, tokens_out_total, latency_total, overall_status, last_error, last_run_id
 
 
 def score_quotes(

@@ -1,0 +1,42 @@
+[
+  {
+    "type": "decision",
+    "statement": "Use exponential backoff with jitter for retries",
+    "quote": "exponential backoff with jitter (delay = base * 2**attempt + random(0, 1))"
+  },
+  {
+    "type": "constraint",
+    "statement": "Maximum 3 retry attempts, not configurable per request",
+    "quote": "Maximum retry attempts: 3 (not configurable at request level)"
+  },
+  {
+    "type": "decision",
+    "statement": "Circuit breaker trips after 5 consecutive failures",
+    "quote": "circuit breaker trips after 5 consecutive failures"
+  },
+  {
+    "type": "constraint",
+    "statement": "Default connect timeout 5s, read timeout 30s",
+    "quote": "Default connect timeout: 5s, read timeout: 30s"
+  },
+  {
+    "type": "open_issue",
+    "statement": "Circuit breaker thread safety unverified — needs lock",
+    "quote": "Thread safety of CircuitBreaker not yet verified — needs lock around state transitions"
+  },
+  {
+    "type": "decision",
+    "statement": "Retry budget shared across concurrent requests to the same host",
+    "quote": "Retry budget is shared: concurrent requests draw from the same per-host counter"
+  },
+  {
+    "type": "constraint",
+    "statement": "Request body over 10 MB is rejected before sending",
+    "quote": "Hard limit: request body > 10 MB is rejected before sending"
+  },
+  {
+    "type": "fact",
+    "statement": "httpx>=0.27 used as the underlying HTTP client",
+    "quote": "Underlying client: httpx>=0.27 (async-first, HTTP/2 capable)"
+  }
+]

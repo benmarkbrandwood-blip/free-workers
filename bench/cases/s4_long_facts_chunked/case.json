@@ -1,0 +1,6 @@
+{
+  "task": "extract_facts",
+  "files": ["bench/cases/s4_long_facts/input.md"],
+  "sensitivity": "P2",
+  "chunk_lines": 70
+}
