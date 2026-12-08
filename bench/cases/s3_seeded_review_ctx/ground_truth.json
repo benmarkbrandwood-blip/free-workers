@@ -1,0 +1,26 @@
+[
+  {
+    "line": 96,
+    "severity": "error",
+    "message": "Inverted deadline check: loop condition is '>' instead of '<', so the MCTS search body never executes",
+    "quote": "while time.time() > deadline:"
+  },
+  {
+    "line": 106,
+    "severity": "error",
+    "message": "Returns the least-visited child (min) instead of the most-visited (max), inverting robust-child selection",
+    "quote": "return min(root.children, key=lambda c: c.visits).move"
+  },
+  {
+    "line": 141,
+    "severity": "error",
+    "message": "Uses math.sqrt instead of math.log for the parent visit count in the UCB formula, producing a different exploration schedule",
+    "quote": "log_n = math.sqrt(node.visits)"
+  },
+  {
+    "line": 200,
+    "severity": "error",
+    "message": "Backpropagation decrements visit count ('-= 1') instead of incrementing, so visits converge to -infinity",
+    "quote": "current.visits -= 1"
+  }
+]

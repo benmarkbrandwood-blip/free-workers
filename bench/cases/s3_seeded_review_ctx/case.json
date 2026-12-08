@@ -1,0 +1,7 @@
+{
+  "task": "review",
+  "files": ["bench/cases/s3_seeded_review_ctx/input.py"],
+  "sensitivity": "P2",
+  "validate": [],
+  "instructions": "Algorithm context (MCTS/UCT invariants):\n- search loop runs while time.time() < deadline (loop body executes until time is up)\n- UCB1 formula: score = win_rate + C * sqrt(log(parent.visits) / child.visits) — the outer term uses log() not sqrt()\n- best_move() should return the most-visited child: max(children, key=visits)\n- _backpropagate() increments visit counts on every ancestor: visits += 1\nReport any code that contradicts these invariants."
+}

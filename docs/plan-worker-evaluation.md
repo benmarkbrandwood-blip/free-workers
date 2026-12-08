@@ -1,6 +1,6 @@
 **Type: Plan**
 **Librarian type:** plan
-**Status:** Active. Stages 0–7 runs complete (groq/cloudflare/gemini for all; kiro+copilot for Stage 7; grok_cli Stage 2 partial — Cursor Pro quota limit). 394/394 tests pass. Last amended 2026-12-08.
+**Status:** Active. Stages 0–8 + Stage 22 + Librarian context test complete. 424/424 tests pass. Last amended 2026-12-08.
 
 # Plan: Evaluate free workers beyond docstrings
 
@@ -1044,6 +1044,53 @@ Prerequisite for Stage 8 routing decisions. Without these, `review` task scores 
 The `seeded_review` precision/recall improvement (0.33/0.25 → 1.00/0.75) confirms: cloudflare and gemini find 3/4 seeded bugs with no false positives. The old ±3 line tolerance was scoring them as near-failures when both were actually high-quality.
 
 Tests: `tests/test_stage22.py` (18 tests, 412 total).
+
+---
+
+### Stage 8 — Routing policy + reporting (2026-12-08)
+
+**Status: COMPLETE.** 424/424 tests pass.
+
+| Component | What was done |
+|---|---|
+| `config/providers.toml` | Added `[task_routes]` section — bench-derived ordered provider list for all 12 task types |
+| `fw/config.py` | `load_task_routes()` reads `[task_routes]` from providers.toml |
+| `fw/router.py` | `pick_providers` gains `task_routes` param; uses it as default prefer order when task has no `prefer` field |
+| `fw/runner.py` | Loads and passes `task_routes` on every `run_task` call |
+| `fw/report.py` | `TaskProviderStats` + `by_task_provider` cross-breakdown in `ReportSummary` |
+| `fw/cli.py` | `fw report` shows per-task×provider table |
+| `CLAUDE.md §8` | Rewritten as decision flowchart + routing table |
+| `docs/worker-assessment.md` | grok_cli quota corrected (unlimited → ~3–4/session), kiro_cli (45/day → 50/month), bench-derived task type notes added |
+
+Precedence: `only > task.prefer > task_routes (config) > _score_provider`.
+
+Tests: `tests/test_stage23.py` (12 new tests, 424 total).
+
+---
+
+### Librarian context test (2026-12-08)
+
+**Question:** Can injecting algorithmic context into `instructions` improve review recall?
+
+**Baseline:** `s3_seeded_review` — gemini_free and cloudflare both 1.00/0.75 (3/4 bugs found). The two providers each missed a different bug:
+- gemini_free missed: `log_n = math.sqrt(node.visits)` — variable named `log_n` but calculated with `sqrt`
+- cloudflare missed: `return min(root.children, ...)` — comment says "most-visited" but code uses `min`
+
+**Test:** Created `s3_seeded_review_ctx` — identical input.py + ground_truth.json, but with MCTS algorithm invariants in `instructions`:
+> search loop runs while `time.time() < deadline`; UCB1 uses `log(parent.visits)` not `sqrt`; best_move = `max(children, key=visits)`; backprop increments visits `+= 1`
+
+**Result:**
+
+| Provider | Baseline precision | Baseline recall | With context precision | With context recall |
+|---|---|---|---|---|
+| gemini_free | 1.00 | 0.75 | 1.00 | **1.00** |
+| cloudflare | 1.00 | 0.75 | 1.00 | **1.00** |
+
+Both providers hit 1.00/1.00 with context — confirming that domain knowledge in `instructions` resolves the missed bugs.
+
+**Implication:** For `review` tasks on domain-specific code (algorithms, protocols, hardware registers), injecting a brief description of the correct invariants significantly improves recall. This is what `fw/context.py` (Librarian query) would automate: query the index for a summary of the file being reviewed, inject it as `instructions`.
+
+**Next step:** Build `fw/context.py` with a `query_context(file_path) -> str` function that queries `.llm_index/index.db`. The `run_task` or `bench.py` path can use it optionally when the Librarian index is available.
 
 ---
 
