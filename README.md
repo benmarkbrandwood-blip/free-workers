@@ -1,5 +1,7 @@
 # free-workers
 
+[![PyPI](https://img.shields.io/pypi/v/free-workers)](https://pypi.org/project/free-workers/)
+
 Lets Claude delegate small, single-file tasks to free-tier AI APIs and free CLI
 agents, so Claude spends fewer tokens on routine work. Claude writes the task,
 checks the result, and decides what is kept.
