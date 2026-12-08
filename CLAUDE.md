@@ -179,6 +179,7 @@ Otherwise                         → task_routes default order applies (see tab
 | `summarise`      | gemini_free     | groq, cloudflare                 |                                |
 | `alternatives`   | groq            | gemini_free, cloudflare          |                                |
 | `fix_defect`     | kiro_cli        | github_copilot_cli               | allow_scarce required          |
+| `web_search`     | kiro_cli        | —                                | allow_scarce required; real-time web via kiro |
 
 **Workflow:**
 1. `fw_status` — check quota. If none left, do the task directly.

@@ -168,7 +168,7 @@ max_privacy     = "P1"                 # only after opting out of data sharing
 status          = "verified"
 rpd             = 50                   # 50 credits/month free, no card required; treat as ~50 req/month
 note            = "AWS/Amazon product. Non-interactive: `kiro-cli chat --no-interactive PROMPT`. 50 credits/month free, no card. Trains on data by default — opt out at Settings > User > Application > Telemetry and Content. Paid plans (Pro $20+) do not train on data. Models: Claude Sonnet 4.5, Qwen3 Coder Next, DeepSeek 3.2 on free tier."
-subprocess_flags = ["chat", "--no-interactive"]
+subprocess_flags = ["chat", "--no-interactive", "--trust-tools=web_search"]
 allow_scarce    = true
 
 [providers.grok_cli]
@@ -217,3 +217,4 @@ triage          = ["cloudflare", "gemini_free", "groq"]
 summarise       = ["gemini_free", "groq", "cloudflare"]
 alternatives    = ["groq", "gemini_free", "cloudflare"]
 fix_defect      = ["kiro_cli", "github_copilot_cli"]      # allow_scarce required
+web_search      = ["kiro_cli"]                            # allow_scarce required; kiro has real-time web access

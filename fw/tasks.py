@@ -31,8 +31,12 @@ _TASK_INSTRUCTIONS: dict[str, str] = {
         "file. Do not change anything else."
     ),
     "summarise": (
-        "Summarise the following text in under {max_words} words. "
+        "Summarise the following text in under 200 words. "
         "Return the summary as plain text (no code block)."
+    ),
+    "web_search": (
+        "Search the web to answer the following question accurately and concisely. "
+        "Report what you find: key facts, any caveats about freshness, and the source URL if available."
     ),
     "tests_draft": (
         "Draft pytest unit tests for the following code, based on the stated "
@@ -126,6 +130,7 @@ _OUTPUT_KIND: dict[str, str] = {
     "doc_sync": "text",
     "gen_fixture": "code",
     "log_summarise": "json",
+    "web_search": "text",
 }
 
 _CODE_BLOCK = re.compile(r"```(?:[a-zA-Z0-9_+.-]*)?\n(.*?)```", re.DOTALL)
