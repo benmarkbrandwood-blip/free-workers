@@ -11,6 +11,7 @@ from pathlib import Path
 from fw.config import load_providers
 from fw.quota import QuotaTracker
 from fw.runner import run_task
+from fw.tasks import get_output_kind
 
 
 @dataclass
@@ -27,6 +28,9 @@ class BenchResult:
     error: str
     precision: float | None = None
     recall: float | None = None
+    # text/json tasks: state/outputs/<run_id>.{txt,json}
+    # code tasks: state/patches/<run_id>_patched<ext>  (no duplicate write)
+    output_path: str | None = None
 
 
 def _project_root() -> Path:
@@ -78,16 +82,27 @@ def run_case(
         result = run_task(task_copy, providers, tracker, state_dir=state_dir)
         latency_ms = int((time.monotonic() - t_start) * 1000)
 
+        # For code tasks, patched content is at patches/<run_id>_patched<ext>
+        output_path = result.output_path
+        output_kind = get_output_kind(task.get("task", "docstrings"))
+        if output_kind == "code" and result.status == "ok" and result.patch_path:
+            files = task.get("files", [])
+            suffix = Path(files[0]).suffix if files else ""
+            patched = state_dir / "patches" / f"{result.run_id}_patched{suffix}"
+            if patched.exists():
+                output_path = str(patched)
+
         precision = recall = None
+        score_line_tol = task.get("score_line_tol", 10)
         ground_truth_path = _cases_dir() / case_id / "ground_truth.json"
-        if ground_truth_path.exists() and result.output_path:
+        if ground_truth_path.exists() and output_path:
             try:
                 gt = json.loads(ground_truth_path.read_text())
-                output_data = json.loads(Path(result.output_path).read_text())
+                output_data = json.loads(Path(output_path).read_text())
                 if isinstance(output_data, list) and isinstance(gt, list) and gt:
-                    if "line" in gt[0]:
-                        precision, recall = score_findings(output_data, gt)
-                    elif "quote" in gt[0]:
+                    if "quote" in gt[0]:
+                        # Quote matching is more reliable than line numbers;
+                        # prefer it when GT includes both quote and line fields.
                         source_text = ""
                         files = task.get("files", [])
                         if files:
@@ -96,6 +111,8 @@ def run_case(
                                 source_text = src.read_text()
                         if source_text:
                             precision, recall = score_quotes(output_data, source_text, gt)
+                    elif "line" in gt[0]:
+                        precision, recall = score_findings(output_data, gt, line_tol=score_line_tol)
             except Exception:
                 pass
 
@@ -112,6 +129,7 @@ def run_case(
             error=result.error,
             precision=precision,
             recall=recall,
+            output_path=output_path,
         )
         results.append(br)
         _save_result(br)
@@ -160,23 +178,36 @@ def score_quotes(
 def score_findings(
     findings: list[dict],
     ground_truth: list[dict],
-    line_tol: int = 3,
+    line_tol: int = 10,
 ) -> tuple[float, float]:
-    """Return (precision, recall) by matching findings to ground_truth by line ±tol."""
+    """Return (precision, recall) by matching findings to ground_truth by line ±tol.
+
+    Uses closest-unmatched-within-tol to avoid a single finding claiming the
+    wrong GT item when adjacent bugs fall within the tolerance window.
+    """
     if not ground_truth:
         return (1.0, 1.0)
     matched_gt: set[int] = set()
     true_positives = 0
     for f in findings:
         f_line = f.get("line")
+        if f_line is None:
+            continue
+        best_i: int | None = None
+        best_dist = line_tol + 1
         for i, gt in enumerate(ground_truth):
             if i in matched_gt:
                 continue
             gt_line = gt.get("line")
-            if f_line is not None and gt_line is not None and abs(f_line - gt_line) <= line_tol:
-                matched_gt.add(i)
-                true_positives += 1
-                break
+            if gt_line is None:
+                continue
+            dist = abs(f_line - gt_line)
+            if dist <= line_tol and dist < best_dist:
+                best_dist = dist
+                best_i = i
+        if best_i is not None:
+            matched_gt.add(best_i)
+            true_positives += 1
     precision = true_positives / len(findings) if findings else 1.0
     recall = true_positives / len(ground_truth)
     return (precision, recall)
@@ -220,6 +251,7 @@ def load_results(results_dir: Path | None = None) -> list[BenchResult]:
                 data = json.loads(line)
                 data.setdefault("precision", None)
                 data.setdefault("recall", None)
+                data.setdefault("output_path", None)
                 rows.append(BenchResult(**data))
     return rows
 

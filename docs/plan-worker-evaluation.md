@@ -594,7 +594,7 @@ Append a "Results" section to this document at the end of each stage. A failed s
 | JSON output path | `fw/runner.py` | CLI + API paths: extract JSON, save to `state/outputs/<run_id>.json`. `_save_json_output()`. Retry message is now output_kind-aware. |
 | Run ID milliseconds | `fw/runner.py` | Format: `YYYYMMDDTHHMMSSmmm_tasktype` (18-char timestamp prefix). Fixes run ID collision from Stage 2 open question 4. |
 | Python validators | `fw/validate.py` | `lines_exist(findings, source)` — all cited line numbers within file. `quotes_in_source(findings, source)` — all quotes are substrings. |
-| Precision/recall | `fw/bench.py` | `score_findings(findings, ground_truth, line_tol=3)` → (precision, recall). `BenchResult.precision`, `.recall` fields. Auto-scored in `run_case()` when `ground_truth.json` exists. `print_table()` shows PREC/REC columns when scores are present. `load_results()` has backward-compat `setdefault` for old records. |
+| Precision/recall | `fw/bench.py` | `score_findings(findings, ground_truth, line_tol=3)` → (precision, recall). `BenchResult.precision`, `.recall` fields. Auto-scored in `run_case()` when `ground_truth.json` exists. `print_table()` shows PREC/REC columns when scores are present. `load_results()` has backward-compat `setdefault` for old records. *(Updated 2026-12-08: `line_tol` default raised to 10, closest-unmatched match algorithm, quote-first priority when GT has both fields — see Stage 22 below.)* |
 | Test suite | `tests/test_stage16.py` | 46 tests (263 total). All pass. |
 | Bench cases | `bench/cases/s3_*/` | 4 cases: type_hints, seeded_review, config_drift, error_handling. See below. |
 
@@ -645,33 +645,31 @@ All valid, no ground truth — requires manual review of JSON output.
 
 **s3_error_handling (3 seeded anti-patterns):**
 
-| Provider | Valid | Tok in | Tok out | ms | Precision | Recall |
-|---|---|---|---|---|---|---|
-| `groq` | yes | 390 | 1203 | 2814 | 0.67 | 0.67 |
-| `cloudflare` | yes | 349 | 192 | 3792 | 0.50 | 0.67 |
-| `gemini_free` | yes | 374 | 128 | 1681 | 1.00 | 0.67 |
+| Provider | Valid | Tok in | Tok out | ms | Precision | Recall | Notes |
+|---|---|---|---|---|---|---|---|
+| `groq` | yes | 390 | 1330 | 3515 | 1.00 | 0.67 | All reported quotes verbatim; 2 real bugs found |
+| `cloudflare` | yes | 349 | 182 | 3150 | 0.25 | 0.67 | 4 findings, 1 verbatim; 2 real bugs found |
+| `gemini_free` | yes | 374 | 149 | 7062 | 1.00 | 0.67 | Perfect precision; 2 real bugs found |
 
-Gemini: perfect precision (all 2 findings are real bugs). All providers miss one of the 3 bugs.
+Groq and Gemini: perfect precision (all reported quotes are verbatim substrings of source). All providers miss one of the 3 bugs. *(Scores re-run 2026-12-08 with quote-first scorer.)*
 
 **s3_seeded_review (4 seeded bugs — 203-line file):**
 
 | Provider | Valid | Tok in | Tok out | ms | Precision | Recall | Notes |
 |---|---|---|---|---|---|---|---|
-| `groq` | no | 0 | 0 | 9473 | — | — | No JSON block returned — file too long (203 lines) |
-| `cloudflare` | yes | 1770 | 153 | 3392 | 0.33 | 0.25 | Auto-scored. Manual: found bugs 1 and 4 by correct quote; 1 FP near bug 3 |
-| `gemini_free` | yes | 2042 | 200 | 11203 | 0.33 | 0.25 | Auto-scored. Manual: found bugs 1, 2, and 4 by correct quote; missed only bug 3 (sqrt→log) |
+| `groq` | no | 0 | 0 | 9627 | — | — | No JSON block returned — file too long (203 lines) |
+| `cloudflare` | yes | 1770 | 141 | 3396 | 1.00 | 0.75 | Found bugs 1, 3, 4 by correct verbatim quote; missed bug 2 (min→max children) |
+| `gemini_free` | yes | 2042 | 257 | 9184 | 1.00 | 0.75 | Found bugs 1, 2, 4 by correct verbatim quote; missed bug 3 (sqrt→log) |
 
-**Auto-scorer note:** The ±3 line tolerance underestimates quality because providers report line numbers that differ from ground truth by 5–46 lines. Manual review:
-- Cloudflare: 2/4 bugs found by content, 1 false positive
-- Gemini: 3/4 bugs found by content, 0 false positives, missed only the `math.sqrt(node.visits)` → `math.log` substitution
+*(Re-run 2026-12-08 with quote-first scorer. Old line-number-based scores were 0.33/0.25 for both — severely underestimated because providers reported line numbers 20–30 lines off from ground truth.)*
 
 **Key findings Stage 3:**
 - Groq cannot handle `review` on 203-line files — returns no JSON block. Confirmed file-length limit.
-- Gemini is best for `review`: found 3/4 seeded bugs with no false positives; correct verbatim quotes.
-- BOM-sized 32-line `error_handling` case: all 3 providers found 2/3 bugs (recall 0.67). Groq + Cloudflare add false positives; Gemini does not.
-- Auto-scorer underestimates recall due to strict ±3 line tolerance. Recommend raising to ±10 for future.
+- Cloudflare and Gemini: 3/4 seeded bugs found each (recall 0.75), precision 1.00 — no false positives. Different bugs missed.
+- BOM-sized 32-line `error_handling` case: Groq and Gemini find 2/3 bugs with 1.00 precision; Cloudflare finds 2/3 at 0.25 precision (3 FPs for 1 verbatim finding).
+- Auto-scorer with line tolerance severely underestimates quality when providers use different line numbering. Quote-first scoring (Stage 22) fixes this.
 
-**Default route: `review` → gemini_free (best recall, no FPs). Groq: not suitable for files > ~100 lines.**
+**Default route: `review` → gemini_free or cloudflare (comparable quality; Gemini slower but free tier unlimited). Groq: not suitable for files > ~100 lines.**
 
 ---
 
@@ -1020,6 +1018,32 @@ Activated automatically in `run_case` when `ground_truth.json` exists, the outpu
 - `recall` = fraction of ground-truth quotes matched by any extracted quote (substring in either direction, tolerates minor trimming)
 
 Applies to `s4_extract_facts` on first real bench run. Results appear in `BenchResult.precision`/`.recall` and the `fw bench --results` table.
+
+**Scorer improvements (2026-12-08) — Stage 22**
+
+Prerequisite for Stage 8 routing decisions. Without these, `review` task scores were severely underestimated.
+
+| Improvement | Before | After |
+|---|---|---|
+| `score_findings` default `line_tol` | 3 | 10 |
+| Matching algorithm | Greedy first-match within tolerance | Closest-unmatched-within-tol (prevents adjacent-bug misallocation) |
+| Scoring priority when GT has both `line` and `quote` fields | `line`-first (inaccurate when providers report wrong line numbers) | `quote`-first (verbatim text match is more reliable) |
+| `BenchResult.output_path` for code tasks | None (patched file not recorded) | Points to `state/patches/<run_id>_patched<ext>` |
+| `case.json` override | No per-case line_tol | `score_line_tol` field overrides default |
+
+**Impact on Stage 3 scores (re-run after scorer fix):**
+
+| Case | Provider | Old precision | Old recall | New precision | New recall |
+|---|---|---|---|---|---|
+| `s3_seeded_review` | cloudflare | 0.33 | 0.25 | 1.00 | 0.75 |
+| `s3_seeded_review` | gemini_free | 0.33 | 0.25 | 1.00 | 0.75 |
+| `s3_error_handling` | groq | 0.67 | 0.67 | 1.00 | 0.67 |
+| `s3_error_handling` | cloudflare | 0.50 | 0.67 | 0.25 | 0.67 |
+| `s3_error_handling` | gemini_free | 1.00 | 0.67 | 1.00 | 0.67 |
+
+The `seeded_review` precision/recall improvement (0.33/0.25 → 1.00/0.75) confirms: cloudflare and gemini find 3/4 seeded bugs with no false positives. The old ±3 line tolerance was scoring them as near-failures when both were actually high-quality.
+
+Tests: `tests/test_stage22.py` (18 tests, 412 total).
 
 ---
 
