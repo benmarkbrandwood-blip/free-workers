@@ -100,32 +100,71 @@ Context is most valuable when: the bug is a _wrong choice of operation_ (log vs 
 
 ---
 
-## Limitations
+## Fallback: Python AST docstring extraction
 
-**The Librarian only indexes what it has seen.** Currently it indexes project docs (`docs/`), not source code files. For context injection to work automatically on arbitrary source files, either:
-- The source file has inline docstrings that describe its invariants (the Librarian could index those), or
-- A separate document (spec, README, algorithm notes) exists that the Librarian has indexed and that describes the file's behaviour.
+When the Librarian has no entry for a `.py` file, `query_context` falls back to extracting docstrings directly from the file using Python's `ast` module. No network call, no LLM, no index required.
 
-**Summaries are short** (~200–400 characters). They give algorithm-level context, not line-by-line specification. This is usually enough for review; it's not enough to replace the actual source.
+Format returned:
+```
+<module docstring first line>
+<ClassName>: <class docstring first line>
+<ClassName>.<method>(): <method docstring first line>
+<function>(): <function docstring first line>
+```
 
-**False-context risk.** If the injected summary is wrong (e.g. the Librarian summarised an older version), it could mislead the model into missing real bugs or inventing false positives. Always use a fresh Librarian index (`librarian index free-workers`) before review runs.
+Example output for the MCTS bench file:
+```
+ai/mcts.py — UCT-based Monte Carlo Tree Search for Nine Men's Morris.
+MCTS: UCT Monte Carlo Tree Search for Nine Men's Morris.
+MCTS.choose_move(): Run MCTS and return the chosen move for self.color.
+MCTS._best_child(): UCT selection. Sign adapts to whose turn it is at node.
+MCTS._backpropagate(): Walk up to root updating visit counts and cumulative value.
+```
+
+The `_backpropagate` docstring "updating visit counts" directly contradicts `visits -= 1` in the code — a reviewer seeing both catches the bug.
+
+Dunder methods (`__init__`, etc.) are skipped. Private methods with a leading underscore are included because they often carry the most precise invariants.
+
+**Precedence:** Librarian index wins over AST extraction when both are available.
 
 ---
 
-## Auto-wiring plan (not yet built)
+## Limitations
 
-Automatic context injection for `review` tasks in `run_task`:
+**The Librarian only indexes docs/ markdown.** The docstring extraction fallback covers `.py` files, but non-Python source files (C, VHDL, CSV, etc.) have no fallback. For those, inject context manually or write a brief spec doc and register it in `docs/_docs_index.md`.
+
+**Docstrings describe intent, not correctness.** If docstrings are themselves wrong or missing, the fallback returns little. The fallback only helps when developers have written accurate docstrings.
+
+**False-context risk.** If the injected summary is wrong (e.g. a stale Librarian entry), the model could miss real bugs. Always use a fresh Librarian index (`librarian index free-workers`) before batch review runs.
+
+---
+
+## Feeding back into the Librarian
+
+The `_extract_py_docstrings()` function in `fw/context.py` is reusable. The Librarian project could call it when indexing Python source files, populating `doc_summaries` with docstring-based summaries for every `.py` in the project. This would:
+- Let `query_context` find them in step 1 (Librarian index) rather than the fallback
+- Make the summaries persistent and queryable via `librarian search`
+- Allow the Librarian's stale-detection to flag them when source files change
+
+This would require a change in the Librarian project's indexing logic to include `.py` files and call `_extract_py_docstrings` (or an equivalent) rather than an LLM summary for source files.
+
+---
+
+## Auto-wiring (implemented)
+
+Context injection is live in `fw/runner.py` for analysis tasks:
 
 ```python
-# fw/runner.py — proposed addition in run_task()
-if task.get("task") == "review" and files:
+_CONTEXT_TASKS = {"review", "extract_facts", "audit_checklist"}
+if task.get("task") in _CONTEXT_TASKS and files and not task.get("instructions"):
     from fw.context import query_context
     ctx = query_context(files[0])
-    if ctx and not task.get("instructions"):
+    if ctx:
         task = dict(task)
         task["instructions"] = ctx
 ```
 
-Gating on `task.get("task") == "review"` keeps it targeted — there's no benefit for code/text output tasks. Gating on `not task.get("instructions")` prevents overwriting explicit caller-provided context.
-
-This is deferred until the Librarian is confirmed to index source files in this project, so there's something to query. Until then, inject manually when you have domain context to add.
+- `review`, `extract_facts`, `audit_checklist` — domain knowledge improves analysis
+- Skipped for code/text output tasks (`docstrings`, `rename`, `type_hints`, etc.)
+- Explicit `instructions` in the task are never overwritten
+- Safe no-op when `query_context` returns "" (file not indexed, no docstrings)

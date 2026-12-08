@@ -105,3 +105,78 @@ def test_query_context_path_as_pathlib(tmp_path):
     _make_index(tmp_path, [(str(abs_path.resolve()), "Module summary.")])
     result = query_context(abs_path, project_root=tmp_path)
     assert result == "Module summary."
+
+
+# ---------------------------------------------------------------------------
+# Python AST docstring extraction fallback
+# ---------------------------------------------------------------------------
+
+def test_query_context_py_fallback_extracts_module_docstring(tmp_path):
+    """When no Librarian entry exists for a .py file, module docstring is returned."""
+    src = tmp_path / "algo.py"
+    src.write_text('"""UCT-based MCTS implementation."""\ndef foo(): pass\n')
+    result = query_context(src, project_root=tmp_path)
+    assert "UCT-based MCTS implementation." in result
+
+
+def test_query_context_py_fallback_includes_function_docstrings(tmp_path):
+    src = tmp_path / "utils.py"
+    src.write_text(
+        '"""Module doc."""\n\ndef backprop(node):\n    """Walk up updating visit counts."""\n    pass\n'
+    )
+    result = query_context(src, project_root=tmp_path)
+    assert "backprop(): Walk up updating visit counts." in result
+
+
+def test_query_context_py_fallback_includes_method_docstrings(tmp_path):
+    src = tmp_path / "tree.py"
+    src.write_text(
+        'class MCTS:\n    """Monte Carlo Tree Search."""\n'
+        '    def select(self):\n        """Descend tree using UCT."""\n        pass\n'
+    )
+    result = query_context(src, project_root=tmp_path)
+    assert "MCTS: Monte Carlo Tree Search." in result
+    assert "MCTS.select(): Descend tree using UCT." in result
+
+
+def test_query_context_librarian_takes_precedence_over_docstrings(tmp_path):
+    """When Librarian has an entry, it wins over docstring extraction."""
+    src = tmp_path / "algo.py"
+    src.write_text('"""Module doc."""\n')
+    _make_index(tmp_path, [(str(src.resolve()), "Librarian summary.")])
+    result = query_context(src, project_root=tmp_path)
+    assert result == "Librarian summary."
+    assert "Module doc." not in result
+
+
+def test_query_context_py_no_docstrings_returns_empty(tmp_path):
+    src = tmp_path / "empty.py"
+    src.write_text("x = 1\ndef foo():\n    pass\n")
+    result = query_context(src, project_root=tmp_path)
+    assert result == ""
+
+
+def test_query_context_py_syntax_error_returns_empty(tmp_path):
+    src = tmp_path / "broken.py"
+    src.write_text("def (: bad syntax\n")
+    result = query_context(src, project_root=tmp_path)
+    assert result == ""
+
+
+def test_query_context_py_skips_dunder_methods(tmp_path):
+    src = tmp_path / "node.py"
+    src.write_text(
+        'class Node:\n    def __init__(self):\n        """Init."""\n        pass\n'
+        '    def compute(self):\n        """Compute result."""\n        pass\n'
+    )
+    result = query_context(src, project_root=tmp_path)
+    assert "__init__" not in result
+    assert "Node.compute(): Compute result." in result
+
+
+def test_query_context_non_py_no_fallback(tmp_path):
+    """Non-.py files do not trigger docstring extraction."""
+    f = tmp_path / "data.csv"
+    f.write_text("a,b\n1,2\n")
+    result = query_context(f, project_root=tmp_path)
+    assert result == ""

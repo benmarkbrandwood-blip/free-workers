@@ -66,6 +66,16 @@ def run_task(
     )
     files = task.get("files", [])
 
+    # For analysis tasks, inject Librarian context into instructions if available
+    # and not already set. No-op when the index has no entry for the file.
+    _CONTEXT_TASKS = {"review", "extract_facts", "audit_checklist"}
+    if task.get("task") in _CONTEXT_TASKS and files and not task.get("instructions"):
+        from fw.context import query_context
+        ctx = query_context(files[0])
+        if ctx:
+            task = dict(task)
+            task["instructions"] = ctx
+
     from fw.config import load_task_routes
     from fw.verify import load_verify_cache
     latency_cache = load_verify_cache(state_dir)

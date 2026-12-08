@@ -19,3 +19,4 @@
 | free-worker-functionality.md | reference | fw/mcp_server.py, fw/cli.py, fw/cli_runner.py, fw/config.py, fw/validate.py, fw/verify.py, fw/dashboard.py, fw/router.py, tests/test_stage1.py, tests/test_stage2.py, tests/test_stage3.py, tests/test_stage4.py, tests/test_stage5.py, tests/test_stage6.py, tests/test_stage7.py, tests/test_stage8.py, tests/test_stage11.py, tests/test_stage12.py |
 | worker-assessment.md | reference | bench/cases/s1_docstrings/input.py, bench/cases/s2_rename/input.py, bench/cases/s2_tests_draft/input.py |
 | plan-worker-evaluation.md | plan | fw/runner.py, fw/tasks.py, fw/router.py, fw/cli_runner.py |
+| librarian-worker-interface.md | reference | fw/context.py, fw/runner.py |
