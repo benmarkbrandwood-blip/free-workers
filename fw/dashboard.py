@@ -65,7 +65,7 @@ def build_dashboard_data(state_dir: Path | None = None) -> dict:
         if status == "ok":
             p["ok"] += 1
             bt["ok"] += 1
-            if data.get("applied_at"):
+            if data.get("applied_at") or data.get("accepted_at"):
                 p["applied"] += 1
                 bt["applied"] += 1
                 outcomes["applied"] += 1
