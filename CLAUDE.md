@@ -21,7 +21,7 @@ The full plan and provider details are in `docs/free-workers-plan.md`.
 
 ## 2. Current Status
 
-**What works:** Stages 1–13 + Stage 0 (pre-flight) + bench evaluation Stages 1–7 infrastructure complete (2026-12-08). 394/394 tests pass.
+**What works:** Stages 1–13 + Stage 0 (pre-flight) + bench Stages 1–7 infrastructure + Stages 22–26 complete (2026-12-08). 453/453 tests pass.
 - `fw providers`, `fw status`, `fw run`, `fw review`, `fw apply`, `fw discard`, `fw verify`, `fw report`, `fw prompts`, `fw dashboard`, `fw install-desktop`, `fw bench`
 - `ApiClient` (httpx, retry/backoff), `QuotaTracker` (SQLite, 90% safety margin)
 - Router with secret scan, privacy gates, quota gates; CLI providers always included (no allow_scarce gate)

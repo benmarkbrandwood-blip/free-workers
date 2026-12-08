@@ -1,6 +1,6 @@
 **Type: Plan**
 **Librarian type:** plan
-**Status:** Active. Stages 0–8 + Stage 22 + Librarian context test complete. 424/424 tests pass. Last amended 2026-12-08.
+**Status:** Active. Stages 0–8 + Stages 22–26 complete. 453/453 tests pass. Published to PyPI as free-workers 0.1.0. Last amended 2026-12-08.
 
 # Plan: Evaluate free workers beyond docstrings
 
@@ -17,11 +17,13 @@ What can free-tier workers do when designing software and running biomedical dev
 
 ## 2. Current state (what's already done)
 
-**Stages 1–13 complete, 181/181 tests passing.**
+**Stages 1–13 + Stages 22–26 complete, 453/453 tests passing.**
 
-Completed commands: `fw providers`, `fw status`, `fw run`, `fw review`, `fw apply`, `fw discard`, `fw verify`, `fw report`, `fw prompts`, `fw dashboard`, `fw install-desktop`.
+Completed commands: `fw providers`, `fw status`, `fw run`, `fw review`, `fw apply`, `fw discard`, `fw verify`, `fw report`, `fw prompts`, `fw bench`, `fw dashboard`, `fw install-desktop`.
 
 MCP server (`python -m fw.mcp_server`) with five tools: `fw_run`, `fw_status`, `fw_review`, `fw_apply`, `fw_discard`.
+
+Published to PyPI as `free-workers` v0.1.0 (`pip install free-workers`).
 
 Smart routing in place: composite score `0.7 × quota_headroom + 0.3 × latency`. Latency data from `fw verify` persisted to `state/verify_cache.json`.
 

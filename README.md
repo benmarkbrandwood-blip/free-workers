@@ -15,7 +15,7 @@ paid model.
 
 ## Status
 
-Stages 0–8 + Stages 22–25 complete. 448 tests passing.
+Stages 0–8 + Stages 22–26 complete. 453 tests passing.
 
 Working commands: `fw run`, `fw review`, `fw apply`, `fw discard`, `fw status`,
 `fw verify`, `fw report`, `fw prompts`, `fw bench`, `fw dashboard`,
@@ -244,7 +244,7 @@ free-workers/
 ## Development
 
 ```bash
-pytest                        # 448 tests
+pytest                        # 453 tests
 ruff check fw/ tests/         # lint
 
 fw report                     # acceptance rate, tokens delegated, per-task breakdown
