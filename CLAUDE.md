@@ -189,7 +189,7 @@ Otherwise                         → task_routes default order applies (see tab
 5. `fw_discard(run_id)` — discard if the output is wrong.
 
 **Rules:**
-- **File size guideline:** Gemini and Cloudflare handle up to ~300 lines reliably (confirmed 2026-12-09). Groq truncates at ~80 lines — only pin Groq (`--only groq`) on files <80 lines. The router warns at >300 lines for all providers.
+- **File size guideline:** Gemini handles 165, 208, 424, 513, and 1181 lines cleanly (confirmed 2026-12-09) — the limit is **max_tokens, not context window**. Set `"max_tokens": 8000` for files up to ~500 lines, `16000` for larger. Groq truncates at ~80 lines regardless — only pin Groq on files <80 lines. The router warns at >1000 lines for all providers.
 - Good targets: `docstrings` or `rename` on small code files (utils, single-purpose modules). Bad targets: docs, plans, large reference files.
 - Always `fw_review` and check that the diff does not *remove* large sections — truncation looks like a large deletion, not an error.
 - Text/JSON outputs (`summarise`, `web_search`, `audit_checklist`, `extract_facts`): review with `fw_review`, then `fw_accept` to resolve pending state.

@@ -133,7 +133,7 @@ def run_task(
             ), state_dir)
 
         line_count = original_content.count("\n") + 1
-        if line_count > 300:
+        if line_count > 1000:
             log.warning(
                 "file is %d lines — very large files risk truncation on all providers; "
                 "consider chunk_lines or splitting the task",
