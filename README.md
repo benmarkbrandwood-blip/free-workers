@@ -23,7 +23,13 @@ Working commands: `fw run`, `fw review`, `fw apply`, `fw discard`, `fw status`,
 
 ## Install
 
-Python 3.10+ required. Run from the project root.
+Available on PyPI: https://pypi.org/project/free-workers/
+
+```bash
+pip install free-workers
+```
+
+Or to develop from source (Python 3.10+ required):
 
 ```bash
 python3.10 -m venv .venv && source .venv/bin/activate
