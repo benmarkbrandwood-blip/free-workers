@@ -1,6 +1,6 @@
 # Free Worker Functionality
 
-**Last verified:** 2026-12-06 · Stages 1–12 complete · 159/159 tests pass
+**Last verified:** 2026-12-08 · Stages 1–13 + 22–26 complete · 453/453 tests pass
 
 ---
 
@@ -38,14 +38,16 @@ Runs a task on a free-tier provider. `task_json` is a JSON object string.
 
 | Field | Type | Required | Description |
 |---|---|---|---|
-| `task` | str | yes | Template name: `docstrings`, `rename`, `summarise`, `tests_draft`, `alternatives` |
+| `task` | str | yes | Template name: `docstrings`, `rename`, `summarise`, `tests_draft`, `alternatives`, `review`, `audit_checklist`, `extract_facts`, `log_summarise`, `triage`, `type_hints`, `fix_defect` |
 | `files` | list[str] | no | Absolute paths to source files |
 | `sensitivity` | str | no | `"normal"` (P2), `"P1"`, `"P0"` / `"sensitive"`. Default: `"normal"` |
 | `validate` | list[str] | no | Allow-listed commands to run against the patched output |
 | `instructions` | str | no | Extra instructions appended to the prompt |
-| `prefer` | list[str] | no | Provider names to try first |
+| `only` | str | no | Pin exactly one provider — no fallback. Overrides `prefer` and `task_routes`. |
+| `prefer` | list[str] | no | Provider names to try first (falls back to `task_routes` defaults if omitted) |
 | `allow_scarce` | bool | no | Set `true` to include CLI providers (Copilot, Kiro) |
 | `max_tokens` | int | no | Max tokens for the response (default: 2000) |
+| `chunk_lines` | int | no | Split the first file into chunks of this many lines and merge JSON outputs (for long `extract_facts` files) |
 
 **Returns:** `"ok  run_id=<id>  provider=<name>\npatch: <path>"` on success, or `"refused: …"` / `"failed [<status>]: …"`.
 

@@ -60,8 +60,10 @@ network call is made:
      `"private"`, `"sensitive"`, or `"P0"`) only `local_ollama` is allowed.
    - **Quota gate:** providers at or above 90 % of their daily/minute limit are
      skipped (`QuotaTracker.can_proceed()`).
-   - Remaining candidates are sorted by the task's `prefer` list, then by config
-     order.
+   - Remaining candidates are ordered by precedence: `only` (single provider, no
+     fallback) → `task.prefer` → `task_routes` default for the task type (from
+     `[task_routes]` in `config/providers.toml`, bench-derived) → composite score
+     (0.7 × quota headroom + 0.3 × latency from `state/verify_cache.json`).
 
 3. **API call** (`fw/api_client.py`) or **CLI call** (`fw/cli_runner.py`) — the
    first provider in the list is tried. On 429 or 5xx the client retries with
