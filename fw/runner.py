@@ -119,6 +119,8 @@ def run_task(
     original_content = file_path.read_text() if file_path and file_path.exists() else ""
     allow_prefixes = _load_allow_prefixes()
 
+    line_count = original_content.count("\n") + 1 if original_content else 0
+
     if original_content:
         # Scan file contents before sending to any provider.
         # (router.py already scans task fields; file body is the remaining gap.)
@@ -132,7 +134,6 @@ def run_task(
                 error=f"fw: secret in file contents ({', '.join(matched)}) — task refused",
             ), state_dir)
 
-        line_count = original_content.count("\n") + 1
         if line_count > 1000:
             log.warning(
                 "file is %d lines — very large files risk truncation on all providers; "
@@ -150,6 +151,11 @@ def run_task(
                     "prefer gemini_free or cloudflare for larger files",
                     line_count,
                 )
+
+    # Auto-scale max_tokens from file size if not explicitly set.
+    # ~10 tokens/line + 20% headroom; floor at 2000, cap at 16000.
+    if "max_tokens" not in task and line_count > 0:
+        task = {**task, "max_tokens": min(16000, max(2000, int(line_count * 10 * 1.2)))}
 
     output_kind = get_output_kind(task.get("task", "docstrings"))
     last_error = ""
