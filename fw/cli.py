@@ -13,6 +13,7 @@ from dotenv import load_dotenv
 load_dotenv()
 
 from fw.config import load_providers
+from fw.health import HealthTracker
 from fw.quota import QuotaTracker
 
 
@@ -113,9 +114,11 @@ def cmd_run(args: argparse.Namespace) -> None:
     providers = _load_providers()
     tracker = QuotaTracker()
     state_dir = Path(args.state_dir) if args.state_dir else None
+    actual_state_dir = state_dir or Path.cwd() / "state"
+    health = HealthTracker(state_dir=actual_state_dir)
 
     if getattr(args, "council", False):
-        results = run_council(task, providers, tracker, state_dir=state_dir)
+        results = run_council(task, providers, tracker, state_dir=state_dir, health=health)
         if not results:
             print("fw: council returned no results (no eligible providers)", file=sys.stderr)
             sys.exit(1)
@@ -131,7 +134,7 @@ def cmd_run(args: argparse.Namespace) -> None:
         print(f"\ncouncil: {len(ok)}/{len(results)} providers responded")
         return
 
-    result = run_task(task, providers, tracker, state_dir=state_dir)
+    result = run_task(task, providers, tracker, state_dir=state_dir, health=health)
 
     if result.status == "ok":
         print(f"ok  run_id={result.run_id}  provider={result.provider}")

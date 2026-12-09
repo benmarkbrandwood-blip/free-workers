@@ -24,6 +24,9 @@ class AuthError(FwError):
 
 class QuotaError(FwError):
     """429 — rate limit hit after all retries exhausted."""
+    def __init__(self, message: str, retry_after: int | None = None) -> None:
+        super().__init__(message)
+        self.retry_after = retry_after  # seconds from Retry-After header, if present
 
 
 class ModelError(FwError):
@@ -161,9 +164,12 @@ class ApiClient:
                     continue
                 # Exhausted retries.
                 if resp.status_code == 429:
+                    retry_after_hdr = resp.headers.get("Retry-After", "")
+                    retry_after_int = int(retry_after_hdr) if retry_after_hdr.isdigit() else None
                     raise QuotaError(
                         f"fw: rate limit hit on provider '{self.name}' after "
-                        f"{self._MAX_RETRIES} retries. Try again later or switch providers."
+                        f"{self._MAX_RETRIES} retries. Try again later or switch providers.",
+                        retry_after=retry_after_int,
                     )
                 raise ProviderError(
                     f"fw: provider '{self.name}' returned HTTP {resp.status_code} "

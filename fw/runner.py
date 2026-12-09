@@ -269,15 +269,25 @@ def run_task(
                 log.info("%s: retrying with max_tokens=%d after truncation", provider_name, current_max_tokens)
 
             try:
-                chat_result = client.chat(
-                    messages, max_tokens=current_max_tokens
-                )
+                if provider_name == "local_ollama":
+                    from fw.gpu_lock import GpuLockTimeout, gpu_lock
+                    try:
+                        with gpu_lock():
+                            chat_result = client.chat(messages, max_tokens=current_max_tokens)
+                    except GpuLockTimeout as exc:
+                        last_error = str(exc)
+                        log.warning("%s: %s", provider_name, exc)
+                        break
+                else:
+                    chat_result = client.chat(messages, max_tokens=current_max_tokens)
             except FwError as e:
                 last_error = str(e)
                 log.warning("%s attempt %d: %s", provider_name, attempt + 1, e)
                 if health is not None:
                     if isinstance(e, (AuthError, ModelError)):
                         health.mark_banned(provider_name, str(e))
+                    elif isinstance(e, QuotaError) and e.retry_after is not None:
+                        health.mark_cooldown(provider_name, seconds=e.retry_after)
                     else:
                         health.mark_cooldown(provider_name)
                 break
@@ -399,7 +409,7 @@ def run_council(
 
     # Exclude scarce providers unless explicitly opted in.
     if not task.get("allow_scarce"):
-        scarce = {name for name, cfg in providers.items() if cfg.get("scarce")}
+        scarce = {name for name, cfg in providers.items() if cfg.get("allow_scarce")}
         candidates = [c for c in candidates if c not in scarce]
 
     results = []

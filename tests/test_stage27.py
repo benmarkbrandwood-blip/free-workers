@@ -121,8 +121,8 @@ def test_run_council_calls_run_task_for_each_provider(tmp_path):
 
     task = {"task": "advise", "sensitivity": "P2", "instructions": "Is Python good?"}
     providers = {
-        "groq": {"kind": "api", "enabled": True, "max_privacy": "P1", "billing": "none", "scarce": False},
-        "gemini_free": {"kind": "api", "enabled": True, "max_privacy": "P2", "billing": "none", "scarce": False},
+        "groq": {"kind": "api", "enabled": True, "max_privacy": "P1", "billing": "none"},
+        "gemini_free": {"kind": "api", "enabled": True, "max_privacy": "P2", "billing": "none"},
     }
     mock_tracker = MagicMock()
 
@@ -150,8 +150,8 @@ def test_run_council_excludes_scarce_providers(tmp_path):
 
     task = {"task": "advise", "sensitivity": "P2", "instructions": "Is Python good?"}
     providers = {
-        "groq": {"kind": "api", "enabled": True, "max_privacy": "P1", "billing": "none", "scarce": False},
-        "grok_cli": {"kind": "cli", "enabled": True, "max_privacy": "P2", "billing": "none", "scarce": True},
+        "groq": {"kind": "api", "enabled": True, "max_privacy": "P1", "billing": "none"},
+        "grok_cli": {"kind": "cli", "enabled": True, "max_privacy": "P2", "billing": "none", "allow_scarce": True},
     }
     mock_tracker = MagicMock()
 

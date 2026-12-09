@@ -7,7 +7,8 @@ Output: list of provider names to try, in preference order
 Rules applied in order:
   1. Secret scan on the prompt — refuse immediately if anything matches.
   2. Disabled providers are skipped.
-  3. Sensitive tasks (sensitivity != "normal") → local_ollama only.
+  3. Privacy gate: provider max_privacy must be >= task sensitivity level
+     (P0=local only, P1=no-training providers, P2=any public provider).
   4. Providers over quota → skipped.
   5. Order: only > task.prefer > task_routes (config default) > _score_provider.
 """
@@ -87,11 +88,19 @@ def pick_providers(
             continue
 
         # Privacy / sensitivity gate.
-        if task_level < 2:
-            # Strict task: only local (P0) providers allowed.
-            if name != "local_ollama":
-                log.info("%s: skipped (task sensitivity=%s, local only)", name, sensitivity)
-                continue
+        # Levels: P0=0 (local/most-private), P1=1 (no-training), P2=2 (public ok).
+        # A provider's max_privacy is the LEAST sensitive task it may receive.
+        # A task's sensitivity is the MINIMUM privacy tier it requires.
+        # Rule: provider is eligible only if provider_level <= task_level
+        # (a stricter/more-private provider is always safe for a task).
+        # Examples: P0 task → only P0 providers; P1 task → P0 or P1 providers.
+        provider_level = _PRIVACY_LEVEL.get(cfg.get("max_privacy", "P0"), 0)
+        if provider_level > task_level:
+            log.info(
+                "%s: skipped (max_privacy=%s, task requires sensitivity=%s)",
+                name, cfg.get("max_privacy", "P0"), sensitivity,
+            )
+            continue
 
         # Quota gate.
         ok, reason = tracker.can_proceed(name, cfg)
