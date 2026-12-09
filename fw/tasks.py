@@ -21,6 +21,12 @@ _SYSTEM_JSON = (
     "No explanation. If the request is unclear, output exactly: UNCLEAR"
 )
 
+_SYSTEM_ADVICE = (
+    "You are a thoughtful, direct advisor. "
+    "Give concrete, specific advice in plain prose — no bullet overload, no hedging preamble. "
+    "If the request is unclear, output exactly: UNCLEAR"
+)
+
 _TASK_INSTRUCTIONS: dict[str, str] = {
     "docstrings": (
         "Add Google-style docstrings and type annotations to every function "
@@ -103,6 +109,22 @@ _TASK_INSTRUCTIONS: dict[str, str] = {
         "4. The script must run with: python <filename>\n"
         "Output only the Python script. No explanation."
     ),
+    "advise": (
+        "You are an expert advisor. Give concrete, actionable advice on the following topic or question. "
+        "Identify the key considerations, tradeoffs, and your recommended course of action. "
+        "Be direct and specific — no vague platitudes."
+    ),
+    "critique": (
+        "You are a critical reviewer. Identify the weaknesses, risks, blind spots, and "
+        "failure modes in the following idea, plan, or design. "
+        "Be honest and specific. Prioritise the most serious issues."
+    ),
+    "devils_advocate": (
+        "Play devil's advocate. Argue as strongly as possible AGAINST the following idea or position. "
+        "Steelman the opposition, raise the strongest counterarguments, and highlight what the "
+        "proposer may be overlooking or wishful-thinking about. "
+        "Be forceful — this is an adversarial exercise."
+    ),
     "log_summarise": (
         "Analyse the following bench-test log. Count and report:\n"
         "- Total PASS entries\n"
@@ -131,6 +153,9 @@ _OUTPUT_KIND: dict[str, str] = {
     "gen_fixture": "code",
     "log_summarise": "json",
     "web_search": "text",
+    "advise": "advice",
+    "critique": "advice",
+    "devils_advocate": "advice",
 }
 
 _CODE_BLOCK = re.compile(r"```(?:[a-zA-Z0-9_+.-]*)?\n(.*?)```", re.DOTALL)
@@ -164,7 +189,9 @@ def build_messages(task: dict, file_content: str) -> list[dict]:
         if output_kind == "code" and line_count > 60:
             user_content += f"\n\n(The file above is {line_count} lines — output all of them.)"
 
-    if output_kind == "text":
+    if output_kind == "advice":
+        system = _SYSTEM_ADVICE
+    elif output_kind == "text":
         system = _SYSTEM_TEXT
     elif output_kind == "json":
         system = _SYSTEM_JSON

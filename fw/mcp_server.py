@@ -203,5 +203,51 @@ def fw_accept(run_id: str) -> str:
     return f"accepted {run_id}"
 
 
+@mcp.tool(description=(
+    "Fan out an advisory task (advise / critique / devils_advocate) to all eligible providers "
+    "and return every response. Advisory runs are auto-accepted — no fw_accept needed. "
+    "Pass a JSON object string with keys: task (required), instructions (required for context), "
+    "sensitivity, allow_scarce. "
+    "Returns one run_id + response per provider that succeeded."
+))
+def fw_council(task_json: str) -> str:
+    """Run an advisory task across all eligible providers and collect every response."""
+    from fw.config import load_providers
+    from fw.patches import load_patch
+    from fw.quota import QuotaTracker
+    from fw.runner import load_run, run_council
+
+    try:
+        task = json.loads(task_json)
+    except json.JSONDecodeError as e:
+        return f"error: invalid JSON: {e}"
+
+    providers = load_providers()
+    tracker = QuotaTracker()
+
+    results = run_council(task, providers, tracker, state_dir=_state_dir(), health=_health)
+
+    if not results:
+        return "error: no eligible providers available for council"
+
+    lines = []
+    for r in results:
+        if r.status == "ok":
+            lines.append(f"--- {r.provider} (run_id={r.run_id}) ---")
+            if r.output_path:
+                try:
+                    lines.append(Path(r.output_path).read_text().strip())
+                except OSError:
+                    lines.append(f"[output file missing: {r.output_path}]")
+            else:
+                lines.append("[no output]")
+        else:
+            lines.append(f"--- {r.provider} [failed: {r.error}] ---")
+
+    ok_count = sum(1 for r in results if r.status == "ok")
+    lines.append(f"\ncouncil: {ok_count}/{len(results)} providers responded")
+    return "\n\n".join(lines)
+
+
 if __name__ == "__main__":
     asyncio.run(mcp.run_stdio_async())

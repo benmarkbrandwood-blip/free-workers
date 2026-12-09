@@ -80,17 +80,14 @@ _KNOWN_TASK_TYPES = {
     "docstrings", "rename", "summarise", "tests_draft", "alternatives",
     "type_hints", "review", "audit_checklist", "extract_facts", "log_summarise",
     "triage", "web_search", "fix_defect", "claim_check", "doc_sync", "gen_fixture",
+    "advise", "critique", "devils_advocate",
 }
 
 
-def cmd_run(args: argparse.Namespace) -> None:
-    from fw.runner import run_task
-
+def _build_task_from_args(args: argparse.Namespace) -> dict:
     first = args.task_args[0]
     rest = args.task_args[1:]
-
     if first in _KNOWN_TASK_TYPES:
-        # Shorthand: fw run <task_type> [file] [file...]
         task: dict = {"task": first, "sensitivity": args.sensitivity}
         if rest:
             task["files"] = rest
@@ -106,9 +103,33 @@ def cmd_run(args: argparse.Namespace) -> None:
             print(f"fw: task file not found: {task_path}", file=sys.stderr)
             sys.exit(1)
         task = json.loads(task_path.read_text())
+    return task
+
+
+def cmd_run(args: argparse.Namespace) -> None:
+    from fw.runner import run_council, run_task
+
+    task = _build_task_from_args(args)
     providers = _load_providers()
     tracker = QuotaTracker()
     state_dir = Path(args.state_dir) if args.state_dir else None
+
+    if getattr(args, "council", False):
+        results = run_council(task, providers, tracker, state_dir=state_dir)
+        if not results:
+            print("fw: council returned no results (no eligible providers)", file=sys.stderr)
+            sys.exit(1)
+        ok = [r for r in results if r.status == "ok"]
+        for r in results:
+            if r.status == "ok":
+                line = f"ok  run_id={r.run_id}  provider={r.provider}"
+                if r.output_path:
+                    line += f"\n    output: {r.output_path}"
+                print(line)
+            else:
+                print(f"failed [{r.status}] provider={r.provider}: {r.error}", file=sys.stderr)
+        print(f"\ncouncil: {len(ok)}/{len(results)} providers responded")
+        return
 
     result = run_task(task, providers, tracker, state_dir=state_dir)
 
@@ -116,6 +137,8 @@ def cmd_run(args: argparse.Namespace) -> None:
         print(f"ok  run_id={result.run_id}  provider={result.provider}")
         if result.patch_path:
             print(f"    patch: {result.patch_path}")
+        if result.output_path:
+            print(f"    output: {result.output_path}")
     elif result.status == "refused":
         print(f"refused: {result.error}", file=sys.stderr)
         sys.exit(2)
@@ -445,6 +468,7 @@ def main() -> None:
     p_run.add_argument("--sensitivity", default="P2", help="Privacy level: P0, P1, or P2 (default P2)")
     p_run.add_argument("--instructions", default="", help="Extra instructions for shorthand tasks")
     p_run.add_argument("--allow-scarce", action="store_true", dest="allow_scarce", help="Include scarce CLI providers")
+    p_run.add_argument("--council", action="store_true", help="Fan out to all eligible providers (advisory/council mode)")
     p_run.add_argument("--state-dir", default=None, help="Override state directory")
 
     p_review = sub.add_parser("review", help="Print the diff for a completed run")

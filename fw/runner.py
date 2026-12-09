@@ -23,13 +23,15 @@ from fw.patches import make_patch
 from fw.quota import QuotaTracker
 from fw.router import SecretDetectedError, pick_providers
 from fw.secrets_scan import find_secrets
-from fw.tasks import build_messages, extract_code, extract_json, get_output_kind
+from fw.tasks import build_messages, extract_code, extract_json, get_output_kind, _OUTPUT_KIND
 from fw.validate import validate_commands
 
 import re
 _CONSEC_DOCSTRING_RE = re.compile(r'"""[^"]*"""\s*\n\s*"""', re.DOTALL)
 
 log = logging.getLogger("fw.runner")
+
+_ADVISORY_TASKS = frozenset({"advise", "critique", "devils_advocate"})
 
 
 def _quality_warnings(task_type: str, patched: str, original: str) -> list[str]:
@@ -158,6 +160,9 @@ def run_task(
         task = {**task, "max_tokens": min(16000, max(2000, int(line_count * 10 * 1.2)))}
 
     output_kind = get_output_kind(task.get("task", "docstrings"))
+    # advice output kind is text — same save/return path, different system prompt
+    if output_kind == "advice":
+        output_kind = "text"
     last_error = ""
 
     for provider_name in candidates:
@@ -337,6 +342,46 @@ def run_task(
     ), state_dir)
 
 
+def run_council(
+    task: dict,
+    providers: dict,
+    tracker: QuotaTracker,
+    state_dir: Path | None = None,
+    health: HealthTracker | None = None,
+) -> list[RunResult]:
+    """Fan out the same task to every eligible provider. Returns one RunResult per provider."""
+    if state_dir is None:
+        state_dir = Path.cwd() / "state"
+
+    from fw.config import load_task_routes
+    from fw.verify import load_verify_cache
+    latency_cache = load_verify_cache(state_dir)
+    task_routes = load_task_routes()
+
+    try:
+        candidates = pick_providers(
+            task, providers, tracker,
+            latency_cache=latency_cache, task_routes=task_routes,
+        )
+    except SecretDetectedError as e:
+        log.warning("council: secret detected — %s", e)
+        return []
+
+    # Exclude scarce providers unless explicitly opted in.
+    if not task.get("allow_scarce"):
+        scarce = {name for name, cfg in providers.items() if cfg.get("scarce")}
+        candidates = [c for c in candidates if c not in scarce]
+
+    results = []
+    for provider_name in candidates:
+        per_task = {**task, "only": provider_name}
+        result = run_task(per_task, providers, tracker, state_dir=state_dir, health=health)
+        results.append(result)
+        log.info("council: %s → %s", provider_name, result.status)
+
+    return results
+
+
 def load_run(run_id: str, state_dir: Path | None = None) -> dict:
     if state_dir is None:
         state_dir = Path.cwd() / "state"
@@ -350,9 +395,14 @@ def load_run(run_id: str, state_dir: Path | None = None) -> dict:
 def _done(result: RunResult, state_dir: Path) -> RunResult:
     runs_dir = state_dir / "runs"
     runs_dir.mkdir(parents=True, exist_ok=True)
-    (runs_dir / f"{result.run_id}.json").write_text(
-        json.dumps(asdict(result), indent=2)
-    )
+    record = asdict(result)
+    # Advisory runs are auto-accepted — all advice is good advice.
+    if result.status == "ok" and len(result.run_id) > 19:
+        task_type = result.run_id[19:]
+        if task_type in _ADVISORY_TASKS:
+            record["accepted_at"] = datetime.now(timezone.utc).isoformat()
+            record["advisory"] = True
+    (runs_dir / f"{result.run_id}.json").write_text(json.dumps(record, indent=2))
     return result
 
 

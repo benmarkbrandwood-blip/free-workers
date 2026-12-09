@@ -23,6 +23,8 @@ def build_dashboard_data(state_dir: Path | None = None) -> dict:
     if not run_files:
         return _empty_data()
 
+    _ADVISORY = {"advise", "critique", "devils_advocate"}
+
     by_provider: dict[str, dict] = {}
     by_task: dict[str, dict] = {}
     outcomes = {"applied": 0, "discarded": 0, "pending": 0, "failed": 0, "refused": 0}
@@ -30,6 +32,8 @@ def build_dashboard_data(state_dir: Path | None = None) -> dict:
     task_types: dict[str, int] = {}
     tokens_in_total = 0
     tokens_out_total = 0
+    advisory_count = 0
+    advisory_words = 0
 
     for path in run_files:
         try:
@@ -87,6 +91,17 @@ def build_dashboard_data(state_dir: Path | None = None) -> dict:
         tokens_in_total += tokens_in
         tokens_out_total += tokens_out
 
+        # Count advisory runs and approximate word count from output files.
+        raw_task = run_id[19:] if len(run_id) > 19 else ""
+        if data.get("advisory") or raw_task in _ADVISORY:
+            advisory_count += 1
+            if status == "ok" and data.get("output_path"):
+                try:
+                    text = Path(data["output_path"]).read_text()
+                    advisory_words += len(text.split())
+                except OSError:
+                    pass
+
         # Timeline: group by date (run_id starts with YYYYMMDDTHHMMSS)
         date_str = run_id[:8] if len(run_id) >= 8 else "unknown"
         try:
@@ -117,6 +132,8 @@ def build_dashboard_data(state_dir: Path | None = None) -> dict:
             key=lambda x: x["count"], reverse=True,
         )[:10],
         "by_task": sorted(by_task.values(), key=lambda x: x["total"], reverse=True)[:10],
+        "advisory_count": advisory_count,
+        "advisory_words": advisory_words,
     }
 
 
@@ -133,6 +150,8 @@ def _empty_data() -> dict:
         "timeline": [],
         "task_types": [],
         "by_task": [],
+        "advisory_count": 0,
+        "advisory_words": 0,
     }
 
 
@@ -151,6 +170,9 @@ def render_html(data: dict) -> str:
             return f"{n // 1_000}k"
         return str(n)
 
+    advisory_count = data.get("advisory_count", 0)
+    advisory_words = data.get("advisory_words", 0)
+
     return _HTML_TEMPLATE.substitute(
         generated_at=data["generated_at"],
         total_runs=data["total_runs"],
@@ -158,6 +180,8 @@ def render_html(data: dict) -> str:
         tokens_out=_fmt(data["tokens_out_total"]),
         tokens_saved=_fmt(tokens_saved),
         acceptance_pct=acceptance_pct,
+        advisory_count=advisory_count,
+        advisory_words=_fmt(advisory_words),
         json_data=json.dumps(data, indent=2),
     )
 
@@ -298,6 +322,14 @@ _HTML_TEMPLATE = Template(
   <div class="stat">
     <div class="stat-label">Acceptance</div>
     <div class="stat-value">$acceptance_pct%</div>
+  </div>
+  <div class="stat">
+    <div class="stat-label">Council Advice</div>
+    <div class="stat-value" style="color:#a78bfa">$advisory_count</div>
+  </div>
+  <div class="stat">
+    <div class="stat-label">Advice Words</div>
+    <div class="stat-value" style="color:#a78bfa">$advisory_words</div>
   </div>
 </div>
 
