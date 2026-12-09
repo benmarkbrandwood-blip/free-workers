@@ -296,6 +296,15 @@ _HTML_TEMPLATE = Template(
   .chart-title { font-size: 0.85rem; font-weight: 600; color: #94a3b8; margin: 0 0 14px; text-transform: uppercase; letter-spacing: 0.05em; }
   canvas { max-height: 240px; }
   .footer { margin-top: 20px; font-size: 0.72rem; color: #334155; text-align: center; }
+  .guide { margin-top: 28px; display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 18px; }
+  .guide-card { background: #1e2433; border-radius: 10px; padding: 20px 24px; }
+  .guide-card h2 { font-size: 0.85rem; font-weight: 600; color: #7dd3fc; margin: 0 0 14px; text-transform: uppercase; letter-spacing: 0.05em; }
+  .guide-card table { width: 100%; border-collapse: collapse; font-size: 0.82rem; }
+  .guide-card td { padding: 5px 0; vertical-align: top; }
+  .guide-card td:first-child { color: #7dd3fc; font-family: monospace; font-size: 0.78rem; white-space: nowrap; padding-right: 14px; }
+  .guide-card p { font-size: 0.82rem; color: #94a3b8; margin: 0 0 10px; line-height: 1.6; }
+  .guide-card code { background: #0f1117; padding: 2px 7px; border-radius: 4px; font-size: 0.78rem; color: #7dd3fc; font-family: monospace; }
+  .guide-card ul { margin: 0; padding-left: 18px; color: #94a3b8; font-size: 0.82rem; line-height: 1.8; }
 </style>
 </head>
 <body>
@@ -354,6 +363,81 @@ _HTML_TEMPLATE = Template(
     <div class="chart-title">Acceptance by Task Type</div>
     <canvas id="chartTaskTypes"></canvas>
   </div>
+</div>
+
+<div class="guide">
+
+  <div class="guide-card">
+    <h2>What free workers do</h2>
+    <p>Delegate small, single-file tasks to free-tier AI APIs and CLI agents. Claude writes the task, checks the result, and decides what is kept. Workers never commit, never run commands, never touch secrets.</p>
+    <table>
+      <tr><td>docstrings</td><td style="color:#94a3b8">Add Google-style docstrings to all functions</td></tr>
+      <tr><td>type_hints</td><td style="color:#94a3b8">Add type annotations throughout a file</td></tr>
+      <tr><td>tests_draft</td><td style="color:#94a3b8">Draft pytest unit tests for a module</td></tr>
+      <tr><td>review</td><td style="color:#94a3b8">Code review — returns findings as JSON</td></tr>
+      <tr><td>audit_checklist</td><td style="color:#94a3b8">Security/quality checklist against a file</td></tr>
+      <tr><td>summarise</td><td style="color:#94a3b8">Summarise a file or document</td></tr>
+      <tr><td>extract_facts</td><td style="color:#94a3b8">Extract decisions, constraints, open issues</td></tr>
+      <tr><td>web_search</td><td style="color:#94a3b8">Real-time web search (kiro_cli, scarce)</td></tr>
+      <tr><td style="color:#a78bfa">advise</td><td style="color:#94a3b8">Get concrete recommendations on a question</td></tr>
+      <tr><td style="color:#a78bfa">critique</td><td style="color:#94a3b8">Identify weaknesses and risks in a design</td></tr>
+      <tr><td style="color:#a78bfa">devils_advocate</td><td style="color:#94a3b8">Argue the strongest case against an idea</td></tr>
+    </table>
+  </div>
+
+  <div class="guide-card">
+    <h2>Workflow</h2>
+    <p><strong style="color:#e2e8f0">Code tasks</strong> (docstrings, type_hints, rename, tests_draft):</p>
+    <ul>
+      <li><code>fw run docstrings fw/quota.py</code></li>
+      <li><code>fw review &lt;run_id&gt;</code> — read the diff</li>
+      <li><code>fw apply &lt;run_id&gt;</code> — apply if correct</li>
+      <li><code>fw discard &lt;run_id&gt; --reason "..."</code></li>
+    </ul>
+    <p style="margin-top:12px"><strong style="color:#e2e8f0">Text / JSON tasks</strong> (summarise, review, audit_checklist):</p>
+    <ul>
+      <li><code>fw run summarise fw/report.py</code></li>
+      <li><code>fw review &lt;run_id&gt;</code> — read the output</li>
+      <li><code>fw accept &lt;run_id&gt;</code> — mark as accepted</li>
+    </ul>
+    <p style="margin-top:12px"><strong style="color:#a78bfa">Advisory / council</strong> (advise, critique, devils_advocate):</p>
+    <ul>
+      <li><code>fw run advise --instructions "..."</code></li>
+      <li><code>fw run advise --council --instructions "..."</code> — all providers</li>
+      <li>Auto-accepted on creation — no fw accept needed</li>
+    </ul>
+  </div>
+
+  <div class="guide-card">
+    <h2>Providers &amp; limits</h2>
+    <table>
+      <tr><td>groq</td><td style="color:#94a3b8">1000 req/day &middot; P1 &middot; ~80 lines hard limit</td></tr>
+      <tr><td>gemini_free</td><td style="color:#94a3b8">1500 req/day &middot; P2 public only &middot; 1000+ lines</td></tr>
+      <tr><td>cloudflare</td><td style="color:#94a3b8">10000 neurons/day &middot; P1 &middot; ~300 lines</td></tr>
+      <tr><td>local_ollama</td><td style="color:#94a3b8">Unlimited &middot; P0 sensitive &middot; needs GPU lock</td></tr>
+      <tr><td>kiro_cli</td><td style="color:#94a3b8">50 credits/month &middot; P1 &middot; scarce</td></tr>
+      <tr><td>copilot</td><td style="color:#94a3b8">AI credits &middot; P1 &middot; scarce</td></tr>
+      <tr><td>grok_cli</td><td style="color:#94a3b8">~3–4 calls/session &middot; P2 &middot; very scarce</td></tr>
+    </table>
+    <p style="margin-top:14px"><strong style="color:#e2e8f0">Privacy:</strong> P0 = local only &nbsp;&middot;&nbsp; P1 = no training &nbsp;&middot;&nbsp; P2 = public content only. Default for unlabelled tasks: P0.</p>
+    <p><strong style="color:#e2e8f0">max_tokens</strong> is auto-scaled from file size (~10 &times; lines). Override with <code>"max_tokens": 8000</code> in the task JSON.</p>
+  </div>
+
+  <div class="guide-card">
+    <h2>MCP tools (Claude Code)</h2>
+    <p>After <code>fw install-mcp</code> and restarting Claude Code, these tools are available in every session:</p>
+    <table>
+      <tr><td>fw_status</td><td style="color:#94a3b8">Check quota for all providers</td></tr>
+      <tr><td>fw_run</td><td style="color:#94a3b8">Run a task (pass JSON string)</td></tr>
+      <tr><td>fw_review</td><td style="color:#94a3b8">Read diff or text output</td></tr>
+      <tr><td>fw_apply</td><td style="color:#94a3b8">Apply a code patch</td></tr>
+      <tr><td>fw_accept</td><td style="color:#94a3b8">Accept a text/JSON output</td></tr>
+      <tr><td>fw_discard</td><td style="color:#94a3b8">Discard with reason</td></tr>
+      <tr><td style="color:#a78bfa">fw_council</td><td style="color:#94a3b8">Advisory fan-out to all providers</td></tr>
+    </table>
+    <p style="margin-top:14px">Search the Librarian index for routing rules, task types, and provider limits: <code>mcp__librarian__search("free-workers", "routing rules")</code></p>
+  </div>
+
 </div>
 
 <div class="footer">Free Workers &middot; $generated_at</div>
