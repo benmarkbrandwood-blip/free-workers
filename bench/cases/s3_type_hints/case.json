@@ -1,6 +1,11 @@
 {
   "task": "type_hints",
-  "files": ["bench/cases/s3_type_hints/input.py"],
+  "files": [
+    "bench/cases/s3_type_hints/input.py"
+  ],
   "sensitivity": "P2",
-  "validate": ["python -m py_compile bench/cases/s3_type_hints/input.py"]
+  "validate": [
+    "python -m py_compile bench/cases/s3_type_hints/input.py"
+  ],
+  "smoke": true
 }

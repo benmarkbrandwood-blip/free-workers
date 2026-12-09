@@ -276,7 +276,7 @@ def cmd_accept(args: argparse.Namespace) -> None:
 
 
 def cmd_bench(args: argparse.Namespace) -> None:
-    from fw.bench import list_cases, load_results, print_table, run_case, run_stage
+    from fw.bench import list_cases, load_results, print_table, run_case, run_smoke, run_stage
 
     if args.list:
         cases = list_cases()
@@ -291,6 +291,20 @@ def cmd_bench(args: argparse.Namespace) -> None:
         print_table(load_results())
         return
 
+    repeats = max(1, getattr(args, "repeats", 1) or 1)
+
+    if getattr(args, "smoke", False):
+        if not args.providers:
+            print("fw bench: --providers required", file=sys.stderr)
+            sys.exit(1)
+        provider_names = [p.strip() for p in args.providers.split(",")]
+        results = run_smoke(provider_names, repeats=repeats)
+        if not results:
+            print("fw bench: no smoke cases found (tag cases with \"smoke\": true in case.json)")
+        else:
+            print_table(results, repeats=repeats)
+        return
+
     running_batch = getattr(args, "all", False) or bool(args.stage)
     if running_batch:
         if not args.providers:
@@ -298,15 +312,15 @@ def cmd_bench(args: argparse.Namespace) -> None:
             sys.exit(1)
         provider_names = [p.strip() for p in args.providers.split(",")]
         prefix = "" if getattr(args, "all", False) else args.stage
-        results = run_stage(prefix, provider_names)
+        results = run_stage(prefix, provider_names, repeats=repeats)
         if not results:
             print(f"fw bench: no cases found for prefix {prefix!r}" if prefix else "fw bench: no cases found")
         else:
-            print_table(results)
+            print_table(results, repeats=repeats)
         return
 
     if not args.case_id:
-        print("fw bench: specify a case_id, --stage <prefix>, --all, --list, or --results", file=sys.stderr)
+        print("fw bench: specify a case_id, --stage <prefix>, --all, --smoke, --list, or --results", file=sys.stderr)
         sys.exit(1)
 
     if not args.providers:
@@ -314,8 +328,8 @@ def cmd_bench(args: argparse.Namespace) -> None:
         sys.exit(1)
 
     provider_names = [p.strip() for p in args.providers.split(",")]
-    results = run_case(args.case_id, provider_names)
-    print_table(results)
+    results = run_case(args.case_id, provider_names, repeats=repeats)
+    print_table(results, repeats=repeats)
 
 
 def cmd_dashboard(args: argparse.Namespace) -> None:
@@ -519,6 +533,8 @@ def main() -> None:
     p_bench.add_argument("--providers", default="", help="Comma-separated provider names")
     p_bench.add_argument("--stage", default="", metavar="PREFIX", help="Run all cases matching prefix (e.g. s3)")
     p_bench.add_argument("--all", action="store_true", help="Run all available cases")
+    p_bench.add_argument("--smoke", action="store_true", help="Run only smoke-tagged cases (nightly health check)")
+    p_bench.add_argument("--repeats", type=int, default=1, metavar="N", help="Run each case N times (default 1); report mean and range")
     p_bench.add_argument("--list", action="store_true", help="List available bench cases")
     p_bench.add_argument("--results", action="store_true", help="Show past bench results")
 

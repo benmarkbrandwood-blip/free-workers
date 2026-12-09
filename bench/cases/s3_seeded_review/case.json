@@ -1,6 +1,9 @@
 {
   "task": "review",
-  "files": ["bench/cases/s3_seeded_review/input.py"],
+  "files": [
+    "bench/cases/s3_seeded_review/input.py"
+  ],
   "sensitivity": "P2",
-  "validate": []
+  "validate": [],
+  "smoke": true
 }

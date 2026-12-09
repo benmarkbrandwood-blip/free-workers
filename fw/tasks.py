@@ -182,6 +182,16 @@ def build_messages(task: dict, file_content: str) -> list[dict]:
     if custom and custom != instruction:
         instruction = f"{instruction}\n\n{custom}"
 
+    # Inject project-specific constraints/conventions (FW-11).
+    # Keep this block short — only rules, not overviews.
+    extras: list[str] = []
+    if task.get("constraints"):
+        extras.append(f"Constraints:\n{task['constraints']}")
+    if task.get("conventions"):
+        extras.append(f"Conventions:\n{task['conventions']}")
+    if extras:
+        instruction = "\n\n".join([instruction] + extras)
+
     user_content = instruction
     if file_content:
         line_count = file_content.count("\n") + 1

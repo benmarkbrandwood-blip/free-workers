@@ -19,8 +19,20 @@ from pathlib import Path
 
 
 def _index_path(project_root: Path | None = None) -> Path:
-    root = project_root or Path.cwd()
-    return root / ".llm_index" / "index.db"
+    import os
+    # Explicit root wins: caller-supplied, then env var.
+    if project_root:
+        return project_root / ".llm_index" / "index.db"
+    if os.environ.get("FW_PROJECT_ROOT"):
+        return Path(os.environ["FW_PROJECT_ROOT"]) / ".llm_index" / "index.db"
+    # Walk up from cwd looking for .llm_index/index.db so fw works from subdirs.
+    here = Path.cwd()
+    for candidate in [here, *here.parents]:
+        db = candidate / ".llm_index" / "index.db"
+        if db.exists():
+            return db
+    # Fall back to cwd — will return "" when it doesn't exist, which is fine.
+    return here / ".llm_index" / "index.db"
 
 
 def query_context(

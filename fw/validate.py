@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import ast
+import re
 import shlex
 import subprocess
 from typing import Any
@@ -85,6 +87,77 @@ def quotes_in_source(findings: list[dict[str, Any]], source_text: str) -> tuple[
     if bad:
         return False, f"quotes not found in source: {bad[:3]}"
     return True, ""
+
+
+def ast_equivalent(original: str, patched: str) -> tuple[bool, str]:
+    """Check that patched is AST-equivalent to original after stripping docstrings
+    and type annotations.  Returns (True, "") if equivalent, (False, reason) if not.
+
+    Used for docstrings/type_hints/rename tasks to prove the worker changed nothing
+    but documentation or type information.
+    """
+    try:
+        orig_tree = ast.parse(original)
+        patch_tree = ast.parse(patched)
+    except SyntaxError as e:
+        return False, f"syntax error in output: {e}"
+
+    orig_norm = ast.dump(_normalise_ast(orig_tree))
+    patch_norm = ast.dump(_normalise_ast(patch_tree))
+    if orig_norm == patch_norm:
+        return True, ""
+    return False, "AST changed — worker modified logic, not just documentation/types"
+
+
+def _normalise_ast(tree: ast.AST) -> ast.AST:
+    """Strip docstrings and return annotations so pure-doc changes compare equal."""
+    import copy
+    tree = copy.deepcopy(tree)
+    for node in ast.walk(tree):
+        # Strip docstrings from modules, classes, and functions.
+        if isinstance(node, (ast.Module, ast.ClassDef, ast.FunctionDef, ast.AsyncFunctionDef)):
+            body = node.body
+            if (body
+                    and isinstance(body[0], ast.Expr)
+                    and isinstance(getattr(body[0], "value", None), ast.Constant)
+                    and isinstance(body[0].value.value, str)):
+                node.body = body[1:] if len(body) > 1 else [ast.Pass()]
+        # Strip return annotations and argument annotations.
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+            node.returns = None
+            for arg in (
+                *node.args.posonlyargs,
+                *node.args.args,
+                *node.args.kwonlyargs,
+                *([node.args.vararg] if node.args.vararg else []),
+                *([node.args.kwarg] if node.args.kwarg else []),
+            ):
+                arg.annotation = None
+        # Strip variable annotations (x: int = 1 → x = 1).
+        if isinstance(node, ast.AnnAssign):
+            node.annotation = ast.Constant(value=None)
+    # Clear line numbers so position differences don't affect the dump.
+    for node in ast.walk(tree):
+        for attr in ("lineno", "col_offset", "end_lineno", "end_col_offset"):
+            if hasattr(node, attr):
+                setattr(node, attr, 0)
+    return tree
+
+
+def quotes_whitespace_normalised(findings: list[dict[str, Any]], source_text: str) -> tuple[bool, list[str]]:
+    """Like quotes_in_source but collapses runs of whitespace before comparing.
+
+    Returns (all_found, list_of_missing_quotes).
+    Used at run time to drop hallucinated findings before they reach Claude.
+    """
+    _ws = re.compile(r"\s+")
+    norm_source = _ws.sub(" ", source_text)
+    missing = [
+        f["quote"]
+        for f in findings
+        if f.get("quote") and _ws.sub(" ", f["quote"]) not in norm_source
+    ]
+    return len(missing) == 0, missing
 
 
 def _is_allowed(cmd: str, allow_prefixes: list[str]) -> bool:

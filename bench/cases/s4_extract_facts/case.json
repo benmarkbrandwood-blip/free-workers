@@ -1,5 +1,8 @@
 {
   "task": "extract_facts",
-  "files": ["bench/cases/s4_extract_facts/input.txt"],
-  "sensitivity": "P2"
+  "files": [
+    "bench/cases/s4_extract_facts/input.txt"
+  ],
+  "sensitivity": "P2",
+  "smoke": true
 }

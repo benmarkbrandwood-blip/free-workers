@@ -59,8 +59,9 @@ def list_cases() -> list[str]:
 def run_case(
     case_id: str,
     provider_names: list[str],
+    repeats: int = 1,
 ) -> list[BenchResult]:
-    """Run case_id against each named provider. One call per provider.
+    """Run case_id against each named provider, repeats times each.
 
     Bench runs use bench/state/ so they don't appear in fw dashboard/report.
     Quota is counted against the production usage.db — real limits apply.
@@ -77,81 +78,82 @@ def run_case(
     chunk_lines = task.get("chunk_lines", 0)
 
     for provider_name in provider_names:
-        task_copy = dict(task)
-        task_copy["only"] = provider_name
+        for _rep in range(max(1, repeats)):
+            task_copy = dict(task)
+            task_copy["only"] = provider_name
 
-        if chunk_lines > 0:
-            merged, tokens_in, tokens_out, latency_ms, status, error, run_id = (
-                _run_chunked_json(task_copy, chunk_lines, providers, tracker, state_dir)
+            if chunk_lines > 0:
+                merged, tokens_in, tokens_out, latency_ms, status, error, run_id = (
+                    _run_chunked_json(task_copy, chunk_lines, providers, tracker, state_dir)
+                )
+                output_path: str | None = None
+                if merged is not None:
+                    outputs_dir = state_dir / "outputs"
+                    outputs_dir.mkdir(parents=True, exist_ok=True)
+                    out = outputs_dir / f"{run_id}_merged.json"
+                    out.write_text(json.dumps(merged, indent=2))
+                    output_path = str(out)
+                validation_passed = status == "ok"
+            else:
+                t_start = time.monotonic()
+                result = run_task(task_copy, providers, tracker, state_dir=state_dir)
+                latency_ms = int((time.monotonic() - t_start) * 1000)
+                run_id = result.run_id
+                status = result.status
+                error = result.error
+                tokens_in = result.tokens_in
+                tokens_out = result.tokens_out
+                validation_passed = result.validation_passed
+
+                # For code tasks, patched content is at patches/<run_id>_patched<ext>
+                output_path = result.output_path
+                output_kind = get_output_kind(task.get("task", "docstrings"))
+                if output_kind == "code" and status == "ok" and result.patch_path:
+                    files = task.get("files", [])
+                    suffix = Path(files[0]).suffix if files else ""
+                    patched = state_dir / "patches" / f"{run_id}_patched{suffix}"
+                    if patched.exists():
+                        output_path = str(patched)
+
+            precision = recall = None
+            score_line_tol = task.get("score_line_tol", 10)
+            ground_truth_path = _cases_dir() / case_id / "ground_truth.json"
+            if ground_truth_path.exists() and output_path:
+                try:
+                    gt = json.loads(ground_truth_path.read_text())
+                    output_data = json.loads(Path(output_path).read_text())
+                    if isinstance(output_data, list) and isinstance(gt, list) and gt:
+                        if "quote" in gt[0]:
+                            source_text = ""
+                            files = task.get("files", [])
+                            if files:
+                                src = _project_root() / files[0]
+                                if src.exists():
+                                    source_text = src.read_text()
+                            if source_text:
+                                precision, recall = score_quotes(output_data, source_text, gt)
+                        elif "line" in gt[0]:
+                            precision, recall = score_findings(output_data, gt, line_tol=score_line_tol)
+                except Exception:
+                    pass
+
+            br = BenchResult(
+                case_id=case_id,
+                provider=provider_name,
+                run_id=run_id,
+                status=status,
+                validation_passed=validation_passed,
+                tokens_in=tokens_in,
+                tokens_out=tokens_out,
+                latency_ms=latency_ms,
+                timestamp=datetime.now(timezone.utc).isoformat(),
+                error=error,
+                precision=precision,
+                recall=recall,
+                output_path=output_path,
             )
-            output_path: str | None = None
-            if merged is not None:
-                outputs_dir = state_dir / "outputs"
-                outputs_dir.mkdir(parents=True, exist_ok=True)
-                out = outputs_dir / f"{run_id}_merged.json"
-                out.write_text(json.dumps(merged, indent=2))
-                output_path = str(out)
-            validation_passed = status == "ok"
-        else:
-            t_start = time.monotonic()
-            result = run_task(task_copy, providers, tracker, state_dir=state_dir)
-            latency_ms = int((time.monotonic() - t_start) * 1000)
-            run_id = result.run_id
-            status = result.status
-            error = result.error
-            tokens_in = result.tokens_in
-            tokens_out = result.tokens_out
-            validation_passed = result.validation_passed
-
-            # For code tasks, patched content is at patches/<run_id>_patched<ext>
-            output_path = result.output_path
-            output_kind = get_output_kind(task.get("task", "docstrings"))
-            if output_kind == "code" and status == "ok" and result.patch_path:
-                files = task.get("files", [])
-                suffix = Path(files[0]).suffix if files else ""
-                patched = state_dir / "patches" / f"{run_id}_patched{suffix}"
-                if patched.exists():
-                    output_path = str(patched)
-
-        precision = recall = None
-        score_line_tol = task.get("score_line_tol", 10)
-        ground_truth_path = _cases_dir() / case_id / "ground_truth.json"
-        if ground_truth_path.exists() and output_path:
-            try:
-                gt = json.loads(ground_truth_path.read_text())
-                output_data = json.loads(Path(output_path).read_text())
-                if isinstance(output_data, list) and isinstance(gt, list) and gt:
-                    if "quote" in gt[0]:
-                        source_text = ""
-                        files = task.get("files", [])
-                        if files:
-                            src = _project_root() / files[0]
-                            if src.exists():
-                                source_text = src.read_text()
-                        if source_text:
-                            precision, recall = score_quotes(output_data, source_text, gt)
-                    elif "line" in gt[0]:
-                        precision, recall = score_findings(output_data, gt, line_tol=score_line_tol)
-            except Exception:
-                pass
-
-        br = BenchResult(
-            case_id=case_id,
-            provider=provider_name,
-            run_id=run_id,
-            status=status,
-            validation_passed=validation_passed,
-            tokens_in=tokens_in,
-            tokens_out=tokens_out,
-            latency_ms=latency_ms,
-            timestamp=datetime.now(timezone.utc).isoformat(),
-            error=error,
-            precision=precision,
-            recall=recall,
-            output_path=output_path,
-        )
-        results.append(br)
-        _save_result(br)
+            results.append(br)
+            _save_result(br)
 
     return results
 
@@ -306,6 +308,7 @@ def score_findings(
 def run_stage(
     stage_prefix: str,
     provider_names: list[str],
+    repeats: int = 1,
 ) -> list[BenchResult]:
     """Run all cases whose IDs start with stage_prefix against each provider.
 
@@ -316,7 +319,24 @@ def run_stage(
     all_results: list[BenchResult] = []
     for case_id in cases:
         print(f"  running {case_id} ...")
-        all_results.extend(run_case(case_id, provider_names))
+        all_results.extend(run_case(case_id, provider_names, repeats=repeats))
+    return all_results
+
+
+def run_smoke(provider_names: list[str], repeats: int = 1) -> list[BenchResult]:
+    """Run only cases tagged {"smoke": true} in their case.json.
+
+    These are fast, cheap cases designed for a nightly health check.
+    """
+    all_results: list[BenchResult] = []
+    for case_id in list_cases():
+        case_path = _cases_dir() / case_id / "case.json"
+        try:
+            if json.loads(case_path.read_text()).get("smoke"):
+                print(f"  smoke: {case_id} ...")
+                all_results.extend(run_case(case_id, provider_names, repeats=repeats))
+        except Exception:
+            pass
     return all_results
 
 
@@ -346,10 +366,20 @@ def load_results(results_dir: Path | None = None) -> list[BenchResult]:
     return rows
 
 
-def print_table(results: list[BenchResult]) -> None:
+def print_table(results: list[BenchResult], repeats: int = 1) -> None:
     if not results:
         print("No bench results.")
         return
+
+    # When repeats > 1, show aggregated mean/range summary instead of raw rows.
+    if repeats > 1:
+        from collections import defaultdict
+        groups: dict[tuple[str, str], list[BenchResult]] = defaultdict(list)
+        for r in results:
+            groups[(r.case_id, r.provider)].append(r)
+        _print_repeat_summary(groups)
+        return
+
     has_scores = any(r.precision is not None or r.recall is not None for r in results)
     if has_scores:
         col = "{:<20} {:<24} {:<12} {:<6} {:>9} {:>10} {:>10} {:>7} {:>7}"
@@ -373,3 +403,39 @@ def print_table(results: list[BenchResult]) -> None:
                 r.case_id[:19], r.provider[:23], r.status[:11], valid,
                 r.tokens_in, r.tokens_out, r.latency_ms,
             ))
+
+
+def _print_repeat_summary(
+    groups: "dict[tuple[str, str], list[BenchResult]]",
+) -> None:
+    """Print mean ± range for each (case, provider) group."""
+    has_scores = any(
+        r.precision is not None
+        for runs in groups.values()
+        for r in runs
+    )
+    col = "{:<20} {:<24} {:>5} {:>5} {:>14} {:>12}"
+    head = ["CASE", "PROVIDER", "OK/N", "PASS", "MS (mean±rng)"]
+    if has_scores:
+        head += ["PREC/REC (mean)"]
+    print(col.format(*head))
+    print("-" * (len(col.format(*[""] * len(head))) + 10))
+
+    for (case_id, provider), runs in sorted(groups.items()):
+        n = len(runs)
+        ok = sum(1 for r in runs if r.status == "ok")
+        passed = sum(1 for r in runs if r.validation_passed)
+        ms_vals = [r.latency_ms for r in runs]
+        ms_mean = int(sum(ms_vals) / n)
+        ms_rng = max(ms_vals) - min(ms_vals)
+        ms_str = f"{ms_mean}±{ms_rng}"
+
+        if has_scores:
+            prec_vals = [r.precision for r in runs if r.precision is not None]
+            rec_vals = [r.recall for r in runs if r.recall is not None]
+            prec_str = f"{sum(prec_vals)/len(prec_vals):.2f}" if prec_vals else "-"
+            rec_str = f"{sum(rec_vals)/len(rec_vals):.2f}" if rec_vals else "-"
+            score_str = f"{prec_str}/{rec_str}"
+            print(col.format(case_id[:19], provider[:23], f"{ok}/{n}", f"{passed}/{n}", ms_str, score_str))
+        else:
+            print(col.format(case_id[:19], provider[:23], f"{ok}/{n}", f"{passed}/{n}", ms_str, ""))

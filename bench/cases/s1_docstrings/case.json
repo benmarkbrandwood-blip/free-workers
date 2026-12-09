@@ -1,6 +1,11 @@
 {
   "task": "docstrings",
-  "files": ["bench/cases/s1_docstrings/input.py"],
+  "files": [
+    "bench/cases/s1_docstrings/input.py"
+  ],
   "sensitivity": "P2",
-  "validate": ["python -m py_compile bench/cases/s1_docstrings/input.py"]
+  "validate": [
+    "python -m py_compile bench/cases/s1_docstrings/input.py"
+  ],
+  "smoke": true
 }

@@ -24,10 +24,15 @@ from fw.quota import QuotaTracker
 from fw.router import SecretDetectedError, pick_providers
 from fw.secrets_scan import find_secrets
 from fw.tasks import build_messages, extract_code, extract_json, get_output_kind, _OUTPUT_KIND
-from fw.validate import validate_commands
+from fw.validate import ast_equivalent, validate_commands
 
 import re
 _CONSEC_DOCSTRING_RE = re.compile(r'"""[^"]*"""\s*\n\s*"""', re.DOTALL)
+_WS_RE = re.compile(r"\s+")
+
+
+def _ws_norm(s: str) -> str:
+    return _WS_RE.sub(" ", s)
 
 log = logging.getLogger("fw.runner")
 
@@ -59,6 +64,7 @@ class RunResult:
     output_path: str | None = None  # for text/json output kinds (summarise, alternatives)
     task_type: str | None = None    # task["task"] stored directly — don't parse from run_id
     finish_reason: str | None = None  # "stop" | "length" (truncated) | None for CLI/failed
+    ast_verified: bool | None = None  # True = AST-equiv proven; False = changed logic; None = not checked
 
 
 def run_task(
@@ -82,6 +88,13 @@ def run_task(
         + "_" + task.get("task", "task")
     )
     files = task.get("files", [])
+
+    # Multi-file tasks are not supported — only files[0] is processed.
+    if len(files) > 1:
+        raise ValueError(
+            f"fw: multi-file tasks are not supported — got {len(files)} files. "
+            f"Pass one file per run. First file: {files[0]!r}"
+        )
 
     # For analysis tasks, inject Librarian context into instructions if available
     # and not already set. No-op when the index has no entry for the file.
@@ -207,13 +220,31 @@ def run_task(
                     last_error = "no JSON block in response"
                     log.warning("%s: %s", provider_name, last_error)
                     continue
+                # Quote verifier (FW-7): drop findings whose quote is not found
+                # in the source after whitespace normalisation. Hallucinated quotes
+                # would reach Claude and waste review effort.
+                if isinstance(findings, list) and original_content:
+                    _norm_source = _ws_norm(original_content)
+                    before = len(findings)
+                    findings = [
+                        f for f in findings
+                        if not f.get("quote") or _ws_norm(f["quote"]) in _norm_source
+                    ]
+                    dropped = before - len(findings)
+                    if dropped:
+                        log.info(
+                            "%s: dropped %d finding(s) with unverified quotes",
+                            provider_name, dropped,
+                        )
                 output_path = _save_json_output(run_id, findings, state_dir)
                 return _done(RunResult(
                     run_id=run_id, provider=provider_name, status="ok",
                     files=files, patch_path=None,
                     validation_passed=True, validation_output="",
-                    tokens_in=0, tokens_out=0, error="",
+                    tokens_in=chat_result.tokens_in, tokens_out=chat_result.tokens_out,
+                    error="",
                     output_path=str(output_path),
+                    task_type=task.get("task"),
                 ), state_dir)
 
             patched = extract_code(chat_result.text)
@@ -355,6 +386,15 @@ def run_task(
                 log.warning("%s attempt %d: validation failed", provider_name, attempt + 1)
                 continue
 
+            # AST-equivalence check (FW-7): for additive tasks, verify the worker
+            # changed nothing but docs/types. Records the result but only warns —
+            # doesn't reject — so a valid rename still gets through.
+            ast_ok = True
+            if original_content and task.get("task") in {"docstrings", "type_hints"}:
+                ast_ok, ast_reason = ast_equivalent(original_content, patched)
+                if not ast_ok:
+                    log.warning("%s: AST check: %s", provider_name, ast_reason)
+
             for w in _quality_warnings(task.get("task", ""), patched, original_content):
                 log.warning("%s: quality: %s", provider_name, w)
 
@@ -372,6 +412,7 @@ def run_task(
                 error="",
                 finish_reason=chat_result.finish_reason,
                 task_type=task.get("task"),
+                ast_verified=ast_ok,
             ), state_dir)
 
     return _done(RunResult(

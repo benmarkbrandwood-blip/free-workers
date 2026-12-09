@@ -188,7 +188,7 @@ def test_run_case_triggers_quote_scoring(tmp_path):
 # run_stage — unit tests
 # ---------------------------------------------------------------------------
 
-def _fake_run_case(case_id, provider_names):
+def _fake_run_case(case_id, provider_names, repeats=1):
     return [_make_bench_result(case_id=case_id, provider=p) for p in provider_names]
 
 
