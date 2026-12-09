@@ -151,53 +151,32 @@ fw run <request.json>
 
 ## 8. Using Free Workers
 
-Use `fw_run` (MCP tool) or `fw run` (CLI) for small, single-file, checkable tasks. Never delegate design, multi-file changes, security code, or anything sensitive (P0).
+Use `fw_run` (MCP tool) or `fw run` (CLI) for single-file, checkable tasks. Never delegate design, multi-file changes, security code, or anything sensitive (P0).
+
+**Current routing rules, line limits, task types, and workflow:** → `docs/quick-reference.md`
+**Search from any session:** `mcp__librarian__search("free-workers", "<topic>")`
+Examples: `"routing rules"`, `"line limits max_tokens"`, `"pending accept"`, `"task type groq"`
 
 **Decision flowchart:**
-
 ```
-Is the task sensitive / P0 or P1? → do it yourself (local_ollama only for P0/P1)
-Is the file > 100 lines?          → try once; discard if diff removes large sections
-Does the task have "only"?        → that provider is used exclusively
-Does the task have "prefer"?      → that list is used as ordered preference
-Otherwise                         → task_routes default order applies (see table below)
+Sensitive (P0/P1)?        → do it yourself (P1: groq or local only)
+Has "only"?               → that provider exclusively, no fallback
+Has "prefer"?             → that list in order
+Otherwise                 → task_routes default (see quick-reference.md)
 ```
 
-**Default provider order by task type** (from bench results, 2026-12-08):
+**Core workflow:**
+1. `fw_status` — check quota
+2. `fw run <task_type> <file>` or `fw_run(task_json)`
+3. `fw_review(run_id)` — always read before acting
+4. Code output → `fw_apply`; text/JSON output → `fw_accept`; wrong → `fw_discard(run_id, discard_reason="...")`
 
-| Task type        | First choice    | Fallbacks                        | Notes                          |
-|------------------|-----------------|----------------------------------|--------------------------------|
-| `docstrings`     | gemini_free     | cloudflare, groq                 |                                |
-| `rename`         | groq            | cloudflare, gemini_free          |                                |
-| `type_hints`     | gemini_free     | cloudflare, groq                 |                                |
-| `tests_draft`    | gemini_free     | groq, cloudflare                 |                                |
-| `review`         | gemini_free     | cloudflare                       | groq fails on >100-line files  |
-| `audit_checklist`| groq            | cloudflare, gemini_free          |                                |
-| `extract_facts`  | gemini_free     | cloudflare                       | groq collapses newlines        |
-| `log_summarise`  | groq            | cloudflare, gemini_free          |                                |
-| `triage`         | cloudflare      | gemini_free, groq                |                                |
-| `summarise`      | gemini_free     | groq, cloudflare                 |                                |
-| `alternatives`   | groq            | gemini_free, cloudflare          |                                |
-| `fix_defect`     | kiro_cli        | github_copilot_cli               | allow_scarce required          |
-| `web_search`     | kiro_cli        | —                                | allow_scarce required; real-time web via kiro |
-
-**Workflow:**
-1. `fw_status` — check quota. If none left, do the task directly.
-2. `fw_run(task_json)` — delegate. Router applies the table above automatically.
-3. `fw_review(run_id)` — always read the diff before applying.
-4. `fw_apply(run_id)` — apply only if the diff looks correct. Run tests after.
-5. `fw_discard(run_id)` — discard if the output is wrong.
-
-**Rules:**
-- **File size guideline:** Gemini handles 165, 208, 424, 513, and 1181 lines cleanly (confirmed 2026-12-09) — the limit is **max_tokens, not context window**. Set `"max_tokens": 8000` for files up to ~500 lines, `16000` for larger. Groq truncates at ~80 lines regardless — only pin Groq on files <80 lines. The router warns at >1000 lines for all providers.
-- Good targets: `docstrings` or `rename` on small code files (utils, single-purpose modules). Bad targets: docs, plans, large reference files.
-- Always `fw_review` and check that the diff does not *remove* large sections — truncation looks like a large deletion, not an error.
-- Text/JSON outputs (`summarise`, `web_search`, `audit_checklist`, `extract_facts`): review with `fw_review`, then `fw_accept` to resolve pending state.
-- If a worker fails twice, do the task yourself. Do not retry further.
-- Copilot and Kiro have unknown/limited quotas — limit to 1–2 runs per session until quota is characterised.
-- After applying, run `librarian index free-workers` to refresh the index.
-- Record discard reasons: `fw_discard(run_id, discard_reason="truncated — file too long")`. Patterns surface in `fw prompts`.
-- CLI shorthand: `fw run docstrings fw/config.py` — no JSON file needed. Use `--only`, `--sensitivity`, `--instructions`, `--allow-scarce` flags.
+**Key rules:**
+- Gemini: set `max_tokens` proportional to file size (~10×lines). Default 2000 truncates files >~200 lines.
+- Groq: hard limit ~80 lines regardless of max_tokens.
+- If a worker fails twice, do the task yourself.
+- Kiro/Copilot: limit to 1–2 runs per session (quota unknown).
+- After applying: `librarian index free-workers` to refresh the index.
 - Do not commit unless asked.
 
 ---
