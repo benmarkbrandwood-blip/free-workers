@@ -301,12 +301,24 @@ def cmd_dashboard(args: argparse.Namespace) -> None:
 
 
 def cmd_install_desktop(args: argparse.Namespace) -> None:
-    from fw.dashboard import install_desktop
+    from fw.dashboard import install_desktop, install_mcp
 
     project_dir = Path(args.project_dir) if args.project_dir else None
     dest = Path(args.dest) if args.dest else None
     out = install_desktop(project_dir=project_dir, dest=dest)
-    print(f"installed: {out}")
+    print(f"installed desktop entry: {out}")
+    mcp_out = install_mcp(project_dir=project_dir)
+    print(f"registered MCP server:   {mcp_out}")
+    print("Restart Claude Code to pick up the MCP server in all sessions.")
+
+
+def cmd_install_mcp(args: argparse.Namespace) -> None:
+    from fw.dashboard import install_mcp
+
+    project_dir = Path(args.project_dir) if args.project_dir else None
+    out = install_mcp(project_dir=project_dir)
+    print(f"registered MCP server: {out}")
+    print("Restart Claude Code to pick up the free-workers MCP server in all sessions.")
 
 
 def cmd_prompts(args: argparse.Namespace) -> None:
@@ -465,9 +477,15 @@ def main() -> None:
     p_dashboard.add_argument("--state-dir", default=None, help="Override state directory")
     p_dashboard.add_argument("--no-open", action="store_true", help="Write HTML but don't open browser")
 
-    p_desktop = sub.add_parser("install-desktop", help="Install .desktop launcher entry")
+    p_desktop = sub.add_parser("install-desktop", help="Install .desktop launcher and register MCP server globally")
     p_desktop.add_argument("--project-dir", default=None, help="Project root (default: cwd)")
     p_desktop.add_argument("--dest", default=None, help="Override destination .desktop path")
+
+    p_install_mcp = sub.add_parser(
+        "install-mcp",
+        help="Register free-workers MCP server in ~/.mcp.json (all Claude Code sessions)",
+    )
+    p_install_mcp.add_argument("--project-dir", default=None, help="Project root (default: cwd)")
 
     p_bench = sub.add_parser("bench", help="Run a benchmark case against providers")
     p_bench.add_argument("case_id", nargs="?", default="", help="Bench case ID to run")
@@ -503,6 +521,8 @@ def main() -> None:
         cmd_dashboard(args)
     elif args.command == "install-desktop":
         cmd_install_desktop(args)
+    elif args.command == "install-mcp":
+        cmd_install_mcp(args)
     elif args.command == "bench":
         cmd_bench(args)
     else:

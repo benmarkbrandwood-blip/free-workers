@@ -176,6 +176,45 @@ def open_dashboard(
     return out_path
 
 
+def install_mcp(
+    project_dir: Path | None = None,
+    dest: Path | None = None,
+) -> Path:
+    """Write ~/.mcp.json so all Claude Code sessions can use fw_run, fw_accept etc.
+
+    Claude Code walks the directory tree reading .mcp.json files, so placing one
+    in ~ makes the free-workers MCP server available in every project session.
+    """
+    import json
+
+    if project_dir is None:
+        project_dir = Path.cwd()
+
+    venv_python = project_dir / ".venv" / "bin" / "python"
+    if not venv_python.exists():
+        venv_python = Path(sys.executable)
+
+    if dest is None:
+        dest = Path.home() / ".mcp.json"
+
+    # Merge with any existing .mcp.json rather than overwriting it.
+    existing: dict = {}
+    if dest.exists():
+        try:
+            existing = json.loads(dest.read_text())
+        except (json.JSONDecodeError, OSError):
+            pass
+
+    existing["free-workers"] = {
+        "command": str(venv_python),
+        "args": ["-m", "fw.mcp_server"],
+        "cwd": str(project_dir),
+    }
+
+    dest.write_text(json.dumps(existing, indent=2))
+    return dest
+
+
 def install_desktop(
     project_dir: Path | None = None,
     dest: Path | None = None,
