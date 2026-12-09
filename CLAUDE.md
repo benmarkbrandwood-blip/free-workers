@@ -21,7 +21,7 @@ The full plan and provider details are in `docs/free-workers-plan.md`.
 
 ## 2. Current Status
 
-**What works:** Stages 1–13 + Stage 0 (pre-flight) + bench Stages 1–7 infrastructure + Stages 22–26 complete (2026-12-08). 453/453 tests pass.
+**What works:** Stages 1–13 + Stage 0 (pre-flight) + bench Stages 1–7 infrastructure + Stages 22–27 complete (2026-12-09). 467/467 tests pass.
 - `fw providers`, `fw status`, `fw run`, `fw review`, `fw apply`, `fw discard`, `fw verify`, `fw report`, `fw prompts`, `fw dashboard`, `fw install-desktop`, `fw bench`
 - `ApiClient` (httpx, retry/backoff), `QuotaTracker` (SQLite, 90% safety margin)
 - Router with secret scan, privacy gates, quota gates; CLI providers always included (no allow_scarce gate)
@@ -34,10 +34,14 @@ The full plan and provider details are in `docs/free-workers-plan.md`.
 - MCP server (`python -m fw.mcp_server`) with 5 tools: `fw_run`, `fw_status`, `fw_review`, `fw_apply`, `fw_discard`
 - `fw verify` health-check probe (API + CLI); `fw report` aggregates run records (acceptance rate, tokens delegated, task type breakdown)
 - `HealthTracker` circuit breaker: ban on AuthError/ModelError, cooldown on QuotaError/ConnectionError/ProviderError; MCP server uses a process-level singleton
-- `fw dashboard` — HTML dashboard with Chart.js; 5th chart: acceptance by task type
+- `fw dashboard` — HTML dashboard with Chart.js; 5th chart: acceptance by task type; guide section with 4 reference cards
 - Smart routing: `_score_provider()` scores by quota headroom (0.7) + latency (0.3); `fw verify` saves `state/verify_cache.json`; `run_task` loads cache and passes to router
 - `fw_discard`/`fw discard --reason` records why output was rejected; `fw prompts` groups discard reasons by task type for prompt improvement
 - Task type analytics: `TaskTypeStats`, `by_task` in `ReportSummary`; `fw report` shows per-task acceptance rate table
+- Advisory council: `advise`, `critique`, `devils_advocate` task types; `fw run --council` fans out to all eligible providers; `fw_council` MCP tool (7th tool); dashboard purple tiles
+- Truncation detection: `finish_reason=length` triggers retry with doubled `max_tokens` (cap 16000); line-count guard rejects additive tasks with <70% output lines
+- Repo integrity: `.gitignore` anchored so `fw/secrets_scan.py` is tracked; `.env.example` with empty placeholders; `tests/test_repo_integrity.py`
+- Advisory metrics fix: advisory runs no longer auto-stamped `accepted_at`; `fw report` tracks advisory separately, excluded from acceptance rate denominator
 
 **Observed worker acceptance rates (2026-12-06):**
 - `docstrings`: 100% (1/1) — Groq, first-try, applied; tokens_out > tokens_in (expected — file grows with added docs)
