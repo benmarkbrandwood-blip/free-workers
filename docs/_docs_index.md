@@ -20,3 +20,4 @@
 | worker-assessment.md | reference | bench/cases/s1_docstrings/input.py, bench/cases/s2_rename/input.py, bench/cases/s2_tests_draft/input.py |
 | plan-worker-evaluation.md | plan | fw/runner.py, fw/tasks.py, fw/router.py, fw/cli_runner.py |
 | librarian-worker-interface.md | reference | fw/context.py, fw/runner.py |
+| quick-reference.md | reference | bench/cases/s1_docstrings/input.py, bench/cases/s2_rename/input.py, bench/cases/s2_tests_draft/input.py, bench/cases/s3_error_handling/input.py, bench/cases/s3_seeded_review/input.py, bench/cases/s3_seeded_review_ctx/input.py, bench/cases/s3_type_hints/input.py, bench/cases/s5_filter_boilerplate/input.py, bench/cases/s5_peak_detector_tests/input.py, bench/cases/s7_add_option/input.py, bench/cases/s7_rename_cross_file/signal_utils.py |
