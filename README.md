@@ -17,9 +17,9 @@ paid model.
 
 Stages 0–8 + Stages 22–26 complete. 453 tests passing.
 
-Working commands: `fw run`, `fw review`, `fw apply`, `fw discard`, `fw status`,
-`fw verify`, `fw report`, `fw prompts`, `fw bench`, `fw dashboard`,
-`fw install-desktop`, `fw providers`. MCP server with 5 tools.
+Working commands: `fw run`, `fw review`, `fw apply`, `fw accept`, `fw discard`,
+`fw status`, `fw verify`, `fw report`, `fw prompts`, `fw bench`, `fw dashboard`,
+`fw install-mcp`, `fw install-desktop`, `fw providers`. MCP server with 6 tools.
 
 ---
 
@@ -53,6 +53,18 @@ CLOUDFLARE_API_KEY=...
 CLOUDFLARE_ACCOUNT_ID=...
 ```
 
+Register the MCP server globally (all Claude Code sessions):
+
+```bash
+fw install-mcp            # writes ~/.mcp.json — restart Claude Code after
+```
+
+Or install the desktop launcher (also registers the MCP):
+
+```bash
+fw install-desktop        # .desktop entry + ~/.mcp.json
+```
+
 Check everything is working:
 
 ```bash
@@ -64,43 +76,53 @@ fw verify    # sends a 10-token probe to each enabled provider
 
 ## Quick usage
 
-Write a task JSON file:
+**CLI shorthand** — no JSON file needed:
+
+```bash
+fw run docstrings fw/quota.py
+fw run summarise fw/report.py
+fw run web_search --allow-scarce --instructions "What is the latest Python release?"
+fw run type_hints fw/config.py --only gemini_free
+```
+
+Or write a task JSON for more control (required for `max_tokens`, `prefer`, etc.):
 
 ```json
 {
   "task": "docstrings",
-  "files": ["fw/quota.py"],
-  "sensitivity": "P2"
-}
-```
-
-Web search (kiro_cli, real-time):
-
-```json
-{
-  "task": "web_search",
+  "files": ["fw/runner.py"],
   "sensitivity": "P2",
-  "allow_scarce": true,
-  "instructions": "What is the latest stable Python release and when was it released?"
+  "only": "gemini_free",
+  "max_tokens": 8000
 }
 ```
 
-Then run the workflow:
+**Workflow for code tasks** (docstrings, rename, type_hints, tests_draft):
 
 ```bash
-fw run task.json          # delegates to best available provider
-fw review <run_id>        # read the diff — always do this
-fw apply <run_id>         # apply if the diff looks correct
-fw discard <run_id>       # discard if the output is wrong
+fw run <task_type> <file>  # delegates to best available provider
+fw review <run_id>         # read the diff — always do this
+fw apply <run_id>          # apply if correct; run tests after
+fw discard <run_id>        # discard if wrong
 ```
 
-Or use the MCP server from Claude Code:
+**Workflow for text/JSON tasks** (summarise, web_search, audit_checklist, extract_facts):
+
+```bash
+fw run <task_type> <file>  # or --instructions "..."
+fw review <run_id>         # read the output
+fw accept <run_id>         # mark as accepted (resolves pending state)
+fw discard <run_id>        # discard if wrong
+```
+
+**MCP tools** (available in Claude Code after `fw install-mcp`):
 
 ```python
 fw_status()
-fw_run(task_json)
+fw_run({"task": "docstrings", "files": ["fw/quota.py"], "sensitivity": "P2"})
 fw_review(run_id)
-fw_apply(run_id)
+fw_apply(run_id)           # code tasks
+fw_accept(run_id)          # text/JSON tasks
 fw_discard(run_id, discard_reason="truncated — file too long")
 ```
 
@@ -124,9 +146,10 @@ fw_discard(run_id, discard_reason="truncated — file too long")
 | `fix_defect`     | Fix a described defect (CLI agents only, scarce quota) |
 | `web_search`     | Search the web and return current information (kiro_cli only, scarce quota) |
 
-**File size guideline: 100 lines or fewer.** Free API models silently truncate
-output for larger files. Always check that `fw review` does not show large
-deletions — truncation looks like a deletion, not an error.
+**File size:** The bottleneck is `max_tokens`, not the context window. Gemini
+handles 500–1000+ line files cleanly with `"max_tokens": 8000–16000`. Groq
+truncates at ~80 lines regardless. Always check that `fw review` does not show
+large deletions — truncation looks like a deletion, not an error.
 
 ---
 
@@ -177,9 +200,13 @@ Default order per task type (from bench results, 2026-12-08):
 | `summarise`      | gemini_free     | groq, cloudflare             |
 | `alternatives`   | groq            | gemini_free, cloudflare      |
 | `fix_defect`     | kiro_cli        | github_copilot_cli           |
+| `web_search`     | kiro_cli        | —                            |
 
 To pin a specific provider, add `"only": "groq"` to the task JSON. To set a
 preference order, add `"prefer": ["cloudflare", "groq"]`.
+
+For `fix_defect` and `web_search`, add `"allow_scarce": true` (or `--allow-scarce`
+on the CLI) — these providers have limited quota.
 
 ---
 
@@ -233,8 +260,8 @@ free-workers/
     report.py            # fw report — acceptance rate, tokens, task type stats
     dashboard.py         # fw dashboard — HTML dashboard (Chart.js)
     bench.py             # bench harness: run_case, run_stage, score_findings
-    mcp_server.py        # MCP server — 5 tools: fw_run, fw_status, fw_review,
-                         #   fw_apply, fw_discard
+    mcp_server.py        # MCP server — 6 tools: fw_run, fw_status, fw_review,
+                         #   fw_apply, fw_accept, fw_discard
     cli.py               # entry point for all fw subcommands
   bench/
     cases/               # case.json + ground_truth.json per case
