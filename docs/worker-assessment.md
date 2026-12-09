@@ -1,6 +1,6 @@
 # Free Worker Assessment
 
-**Last updated:** 2026-12-08 · Manual `docstrings` test (2026-12-06) + bench evaluation Stages 1–7 (2026-12-08)
+**Last updated:** 2026-12-09 · Smoke bench 3× repeats (Cloudflare 2026-12-09) + fw batch docstrings on fw/*.py
 
 All results are based on empirical runs; quality is judged on docstring accuracy, type annotation precision, and whether the output requires editing before applying.
 

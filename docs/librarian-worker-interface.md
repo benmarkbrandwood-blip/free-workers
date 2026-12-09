@@ -16,12 +16,13 @@ This matters because free-tier models reviewing domain-specific code (algorithms
 
 **Task:** Code review of `bench/cases/s3_seeded_review/input.py` — a 202-line UCT-based Monte Carlo Tree Search implementation with four deliberately seeded bugs.
 
-**Without context** (`s3_seeded_review`):
+**Without context** (`s3_seeded_review`, bench 2026-12-09, 3× repeats each):
 
 | Provider | Precision | Recall | Bugs found |
 |---|---|---|---|
-| gemini_free | 1.00 | 0.75 | 3/4 — missed `math.sqrt` where `math.log` required |
-| cloudflare | 1.00 | 0.75 | 3/4 — missed `min` where `max` required |
+| gemini_free | 1.00 | 1.00 | 4/4 — consistent across all 3 runs |
+| cloudflare | 1.00 | 0.75 | 3/4 — missed `min` where `max` required (all 3 runs) |
+| groq | —  | — | High latency variance (53 s ± 52 s) — excluded from review routes |
 
 Both missed bugs involve knowing the MCTS algorithm. The variable was even named `log_n` but calculated with `math.sqrt` — a name/code contradiction that the models didn't catch without knowing the UCB1 formula.
 

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import math
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -189,6 +190,90 @@ def load_report(state_dir: Path | None = None) -> ReportSummary:
             key=lambda tp: (tp.task, tp.provider),
         ),
     )
+
+
+@dataclass
+class RouteComparison:
+    task: str
+    static_order: list[str]        # from config/providers.toml task_routes
+    learned_order: list[str]       # ranked by LCB acceptance score
+    buckets: list[dict]            # one entry per (task, provider): {provider, n, rate, lcb, reliable}
+
+
+def load_route_comparison(state_dir: Path | None = None) -> list[RouteComparison]:
+    """
+    Compare static task routes against learned acceptance stats.
+
+    For each (task, provider) bucket compute lower-confidence-bound:
+        lcb = acceptance_rate - 1.65 * stderr
+    where acceptance_rate = (applied+accepted) / reviewable.
+    Buckets with <8 reviewable runs are flagged unreliable.
+    """
+    from fw.config import load_task_routes
+
+    summary = load_report(state_dir)
+    task_routes = load_task_routes()
+
+    # Index task-provider stats.
+    tp_index: dict[tuple[str, str], TaskProviderStats] = {
+        (tp.task, tp.provider): tp for tp in summary.by_task_provider
+    }
+
+    # Gather all tasks seen in either static routes or run records.
+    all_tasks: set[str] = set(task_routes.keys())
+    for t, _ in tp_index:
+        all_tasks.add(t)
+
+    comparisons: list[RouteComparison] = []
+    for task in sorted(all_tasks):
+        static_order = list(task_routes.get(task, []))
+
+        # Collect all providers that have data for this task.
+        providers_seen: set[str] = set(static_order)
+        for t, p in tp_index:
+            if t == task:
+                providers_seen.add(p)
+
+        buckets: list[dict] = []
+        for provider in sorted(providers_seen):
+            tp = tp_index.get((task, provider))
+            if tp is None:
+                buckets.append({"provider": provider, "n": 0, "rate": None, "lcb": None, "reliable": False})
+                continue
+            reviewable = tp.ok
+            resolved = tp.applied + tp.accepted
+            n = reviewable
+            rate = resolved / n if n > 0 else None
+            if rate is not None and n >= 1:
+                # Wilson lower bound approximation: p_hat - z * sqrt(p*(1-p)/n)
+                stderr = math.sqrt(rate * (1 - rate) / n) if n > 0 else 0.5
+                lcb = rate - 1.65 * stderr
+            else:
+                lcb = None
+            buckets.append({
+                "provider": provider,
+                "n": n,
+                "rate": round(rate, 2) if rate is not None else None,
+                "lcb": round(lcb, 2) if lcb is not None else None,
+                "reliable": n >= 8,
+            })
+
+        # Learned order: sort reliable buckets by lcb descending, unreliable last.
+        def _sort_key(b: dict) -> tuple:
+            if b["lcb"] is not None:
+                return (0, -(b["lcb"]))
+            return (1, 0)
+
+        learned_order = [b["provider"] for b in sorted(buckets, key=_sort_key)]
+
+        comparisons.append(RouteComparison(
+            task=task,
+            static_order=static_order,
+            learned_order=learned_order,
+            buckets=buckets,
+        ))
+
+    return comparisons
 
 
 def load_prompts_analysis(state_dir: Path | None = None) -> list[dict]:

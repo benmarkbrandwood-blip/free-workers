@@ -1,8 +1,23 @@
 # Improvement Ideas — Commentary on FW-7 through FW-14
 
-Status: FW-1, FW-3, FW-5 implemented in v0.1.8 (2026-12-09).  
-FW-2 deferred — needs decisions (see notes below).  
-FW-4, FW-6 not yet addressed.
+Status as of 2026-12-09:
+
+| Item | Status |
+|---|---|
+| FW-1 (retry on truncation) | ✓ v0.1.8 |
+| FW-2 (P1 routing) | ✓ v0.1.9 — P1 tasks routed to groq/cloudflare |
+| FW-3 (finish_reason truncation) | ✓ v0.1.8 |
+| FW-4 (scarce filter) | ✓ v0.1.9 |
+| FW-5 (advisory metrics) | ✓ v0.1.8 |
+| FW-6 (health persistence + GPU lock) | ✓ v0.1.9 |
+| FW-7 (verifiers: AST, quote, line-count) | ✓ v0.1.8–v0.1.11 |
+| FW-8 (ensemble merge) | ✓ v0.1.12 — `fw run --ensemble`; `fw/ensemble.py` |
+| FW-9 (learned routing) | ✓ v0.1.12 — `fw report --routes` (read-only stats; auto-route after ≥8 runs/bucket) |
+| FW-10 (fw batch) | ✓ v0.1.11 |
+| FW-11 (constraints/conventions fields) | ✓ v0.1.10 |
+| FW-12 (repeats + smoke bench) | ✓ v0.1.10 |
+| FW-13 (Librarian bridge) | Partial — context injection auto-wired (v0.1.9); bridge on Librarian side (LB-11) pending |
+| FW-14 (small things) | Partial — multi-file guard ✓ v0.1.9; runner refactor deferred |
 
 ---
 

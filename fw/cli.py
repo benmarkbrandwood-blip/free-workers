@@ -117,7 +117,7 @@ def cmd_run(args: argparse.Namespace) -> None:
     actual_state_dir = state_dir or Path.cwd() / "state"
     health = HealthTracker(state_dir=actual_state_dir)
 
-    if getattr(args, "council", False):
+    if getattr(args, "ensemble", False) or getattr(args, "council", False):
         results = run_council(task, providers, tracker, state_dir=state_dir, health=health)
         if not results:
             print("fw: council returned no results (no eligible providers)", file=sys.stderr)
@@ -132,6 +132,13 @@ def cmd_run(args: argparse.Namespace) -> None:
             else:
                 print(f"failed [{r.status}] provider={r.provider}: {r.error}", file=sys.stderr)
         print(f"\ncouncil: {len(ok)}/{len(results)} providers responded")
+
+        if getattr(args, "ensemble", False) and ok:
+            from fw.ensemble import ensemble_summary, merge_findings
+            merged = merge_findings(ok, min_agreement=getattr(args, "min_agreement", 1))
+            provider_names = [r.provider for r in ok if r.provider]
+            print()
+            print(ensemble_summary(merged, provider_names))
         return
 
     result = run_task(task, providers, tracker, state_dir=state_dir, health=health)
@@ -402,6 +409,33 @@ def cmd_install_mcp(args: argparse.Namespace) -> None:
     print("Restart Claude Code to pick up the free-workers MCP server in all sessions.")
 
 
+def _cmd_report_routes(args: argparse.Namespace) -> None:
+    from fw.report import load_route_comparison
+
+    state_dir = Path(args.state_dir) if args.state_dir else None
+    comparisons = load_route_comparison(state_dir)
+
+    print("Learned Route Comparison")
+    print("=" * 70)
+    print("(LCB = acceptance lower-confidence-bound, reliable = ≥8 runs)")
+    print()
+
+    for cmp in comparisons:
+        print(f"  {cmp.task}")
+        static_str = " → ".join(cmp.static_order) if cmp.static_order else "(none)"
+        learned_str = " → ".join(cmp.learned_order) if cmp.learned_order else "(none)"
+        match = " ✓" if cmp.static_order[:len(cmp.learned_order)] == cmp.learned_order else ""
+        print(f"    static : {static_str}")
+        print(f"    learned: {learned_str}{match}")
+        for b in sorted(cmp.buckets, key=lambda x: (x["lcb"] is None, -(x["lcb"] or 0))):
+            n_str = str(b["n"]) if b["n"] else "0"
+            rate_str = f"{int(b['rate']*100)}%" if b["rate"] is not None else "--"
+            lcb_str = f"{int(b['lcb']*100)}%" if b["lcb"] is not None else "--"
+            flag = "" if b["reliable"] else "  (need ≥8)"
+            print(f"      {b['provider']:<22} n={n_str:<4} rate={rate_str:<6} lcb={lcb_str}{flag}")
+        print()
+
+
 def cmd_prompts(args: argparse.Namespace) -> None:
     from fw.report import load_prompts_analysis
 
@@ -439,6 +473,10 @@ def cmd_prompts(args: argparse.Namespace) -> None:
 
 
 def cmd_report(args: argparse.Namespace) -> None:
+    if getattr(args, "routes", False):
+        _cmd_report_routes(args)
+        return
+
     from fw.report import load_report
 
     state_dir = Path(args.state_dir) if args.state_dir else None
@@ -527,6 +565,8 @@ def main() -> None:
     p_run.add_argument("--instructions", default="", help="Extra instructions for shorthand tasks")
     p_run.add_argument("--allow-scarce", action="store_true", dest="allow_scarce", help="Include scarce CLI providers")
     p_run.add_argument("--council", action="store_true", help="Fan out to all eligible providers (advisory/council mode)")
+    p_run.add_argument("--ensemble", action="store_true", help="Fan out to all providers + merge JSON findings by quote (review/audit tasks)")
+    p_run.add_argument("--min-agreement", type=int, default=1, dest="min_agreement", metavar="N", help="With --ensemble: keep findings agreed by at least N providers (default 1)")
     p_run.add_argument("--state-dir", default=None, help="Override state directory")
 
     p_review = sub.add_parser("review", help="Print the diff for a completed run")
@@ -551,6 +591,7 @@ def main() -> None:
 
     p_report = sub.add_parser("report", help="Summarise runs: acceptance rate, tokens saved")
     p_report.add_argument("--state-dir", default=None, help="Override state directory")
+    p_report.add_argument("--routes", action="store_true", help="Compare static task routes against learned acceptance stats")
 
     p_prompts = sub.add_parser("prompts", help="Analyse discard reasons to improve task prompts")
     p_prompts.add_argument("--state-dir", default=None, help="Override state directory")
