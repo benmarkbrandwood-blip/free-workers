@@ -67,6 +67,7 @@ def _mock_chat_result(text: str = MOCK_RESPONSE) -> MagicMock:
     r.text = text
     r.tokens_in = 100
     r.tokens_out = 50
+    r.finish_reason = "stop"
     return r
 
 

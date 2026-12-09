@@ -50,7 +50,9 @@ def test_devils_advocate_prompt_says_argue_against():
 # (b) Auto-accept in _done
 # ---------------------------------------------------------------------------
 
-def test_advisory_run_is_auto_accepted(tmp_path):
+def test_advisory_run_is_marked_advisory_not_auto_accepted(tmp_path):
+    # FW-5: advisory runs must NOT auto-stamp accepted_at — that inflates acceptance
+    # rate metrics. They are marked advisory=True and tracked separately in fw report.
     from fw.runner import RunResult, _done
 
     result = RunResult(
@@ -63,8 +65,8 @@ def test_advisory_run_is_auto_accepted(tmp_path):
     )
     _done(result, tmp_path)
     record = json.loads((tmp_path / "runs" / "20231209T143022000_advise.json").read_text())
-    assert "accepted_at" in record
     assert record.get("advisory") is True
+    assert "accepted_at" not in record  # not auto-accepted — tracked separately
 
 
 def test_non_advisory_run_is_not_auto_accepted(tmp_path):

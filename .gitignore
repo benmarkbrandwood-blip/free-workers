@@ -19,8 +19,9 @@ state/
 bench/state/
 bench/results/
 
-# Secrets and local config
-.env
+# Secrets and local config — anchored to repo root to avoid matching source modules
+/.env
 *.local
-credentials*
-secrets*
+/credentials*
+/secrets/
+*.secret

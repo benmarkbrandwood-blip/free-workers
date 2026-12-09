@@ -6,6 +6,8 @@ import json
 from dataclasses import dataclass, field
 from pathlib import Path
 
+_ADVISORY_TASKS = frozenset({"advise", "critique", "devils_advocate"})
+
 
 @dataclass
 class ProviderStats:
@@ -32,10 +34,15 @@ class TaskTypeStats:
     accepted: int = 0
     discarded: int = 0
     pending: int = 0
+    advisory: int = 0  # advisory runs — tracked separately, excluded from acceptance_rate
 
     @property
     def acceptance_rate(self) -> int:
-        return int(100 * (self.applied + self.accepted) / self.ok) if self.ok > 0 else 0
+        # Advisory runs are excluded — they are not reviewed, so counting them
+        # would inflate the rate (FW-5).
+        reviewable = self.ok - self.advisory
+        resolved = self.applied + self.accepted
+        return int(100 * resolved / reviewable) if reviewable > 0 else 0
 
 
 @dataclass
@@ -91,7 +98,17 @@ def load_report(state_dir: Path | None = None) -> ReportSummary:
 
         run_id = data.get("run_id", path.stem)
         provider_key = data.get("provider") or "none"
-        task_name = run_id[16:].replace("_", " ") if len(run_id) > 16 else "unknown"
+        # Prefer the stored task_type field; fall back to parsing the run_id.
+        # run_id format: YYYYMMDDTHHMMSSmmm_<task_type> (18 chars before the _).
+        # Older test fixtures use YYYYMMDDTHHMMSS_<task_type> (15 chars before the _).
+        # Strip the timestamp prefix by splitting on the first _ after a T.
+        if data.get("task_type"):
+            raw_task = data["task_type"]
+        else:
+            # Find the _ that separates timestamp from task type.
+            underscore = run_id.find("_")
+            raw_task = run_id[underscore + 1:] if underscore != -1 else "unknown"
+        task_name = raw_task.replace("_", " ")
 
         if provider_key not in stats:
             stats[provider_key] = ProviderStats(provider=provider_key)
@@ -108,12 +125,17 @@ def load_report(state_dir: Path | None = None) -> ReportSummary:
         t.total += 1
         tp.total += 1
 
+        is_advisory = data.get("advisory", False) or raw_task in _ADVISORY_TASKS
+
         status = data.get("status", "")
         if status == "ok":
             s.ok += 1
             t.ok += 1
             tp.ok += 1
-            if data.get("applied_at"):
+            if is_advisory:
+                # Advisory runs tracked separately; not counted in acceptance_rate.
+                t.advisory += 1
+            elif data.get("applied_at"):
                 s.applied += 1
                 t.applied += 1
                 tp.applied += 1
@@ -195,7 +217,12 @@ def load_prompts_analysis(state_dir: Path | None = None) -> list[dict]:
             continue
 
         run_id = data.get("run_id", path.stem)
-        task_name = run_id[16:].replace("_", " ") if len(run_id) > 16 else "unknown"
+        if data.get("task_type"):
+            raw_task = data["task_type"]
+        else:
+            underscore = run_id.find("_")
+            raw_task = run_id[underscore + 1:] if underscore != -1 else "unknown"
+        task_name = raw_task.replace("_", " ")
 
         if task_name not in by_task:
             by_task[task_name] = {"task": task_name, "total_discards": 0, "reasons": []}

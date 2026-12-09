@@ -154,19 +154,18 @@ def test_load_report_by_task_provider_populated(tmp_path):
     summary = load_report(tmp_path)
     assert summary.by_task_provider
 
-    # run_id[16:].replace("_"," ") → "00 docstrings", "00 rename"
     tps = {(tp.task, tp.provider): tp for tp in summary.by_task_provider}
-    dg = tps.get(("00 docstrings", "groq"))
+    dg = tps.get(("docstrings", "groq"))
     assert dg is not None
     assert dg.total == 1
     assert dg.ok == 1
     assert dg.applied == 1
 
-    dm = tps.get(("00 docstrings", "gemini_free"))
+    dm = tps.get(("docstrings", "gemini_free"))
     assert dm is not None
     assert dm.total == 1
 
-    rg = tps.get(("00 rename", "groq"))
+    rg = tps.get(("rename", "groq"))
     assert rg is not None
     assert rg.total == 1
 
@@ -178,7 +177,7 @@ def test_load_report_by_task_provider_counts_discards(tmp_path):
 
     summary = load_report(tmp_path)
     tps = {(tp.task, tp.provider): tp for tp in summary.by_task_provider}
-    dg = tps[("00 docstrings", "groq")]
+    dg = tps[("docstrings", "groq")]
     assert dg.discarded == 1
     assert dg.applied == 0
 

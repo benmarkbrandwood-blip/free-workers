@@ -49,6 +49,7 @@ class ChatResult:
     tokens_out: int
     model: str
     provider: str
+    finish_reason: str = "stop"  # "stop" | "length" | "content_filter" | unknown
 
 
 # ---------------------------------------------------------------------------
@@ -224,10 +225,16 @@ class ApiClient:
             )
 
         usage = body.get("usage", {})
+        finish_reason = ""
+        try:
+            finish_reason = body["choices"][0].get("finish_reason") or "stop"
+        except (KeyError, IndexError, TypeError):
+            finish_reason = "stop"
         return ChatResult(
             text=text.strip(),
             tokens_in=usage.get("prompt_tokens", 0),
             tokens_out=usage.get("completion_tokens", 0),
             model=body.get("model", self.model),
             provider=self.name,
+            finish_reason=finish_reason,
         )

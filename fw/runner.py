@@ -57,6 +57,8 @@ class RunResult:
     tokens_out: int
     error: str
     output_path: str | None = None  # for text/json output kinds (summarise, alternatives)
+    task_type: str | None = None    # task["task"] stored directly — don't parse from run_id
+    finish_reason: str | None = None  # "stop" | "length" (truncated) | None for CLI/failed
 
 
 def run_task(
@@ -260,9 +262,15 @@ def run_task(
                     ),
                 })
 
+            current_max_tokens = task.get("max_tokens", 2000)
+            # On a truncation retry, double max_tokens up to the 16000 cap.
+            if attempt > 0 and last_error.startswith("truncated"):
+                current_max_tokens = min(16000, current_max_tokens * 2)
+                log.info("%s: retrying with max_tokens=%d after truncation", provider_name, current_max_tokens)
+
             try:
                 chat_result = client.chat(
-                    messages, max_tokens=task.get("max_tokens", 2000)
+                    messages, max_tokens=current_max_tokens
                 )
             except FwError as e:
                 last_error = str(e)
@@ -276,6 +284,13 @@ def run_task(
 
             tracker.record(provider_name, chat_result.tokens_in, chat_result.tokens_out)
             last_response_text = chat_result.text
+
+            # Truncation detection: if the model ran out of tokens, fail this
+            # attempt so the retry loop can double max_tokens (up to 16000 cap).
+            if chat_result.finish_reason == "length":
+                last_error = f"truncated (finish_reason=length, max_tokens={current_max_tokens})"
+                log.warning("%s attempt %d: %s", provider_name, attempt + 1, last_error)
+                continue
 
             if output_kind == "text":
                 output_path = _save_text_output(run_id, chat_result.text, state_dir)
@@ -311,6 +326,19 @@ def run_task(
                 log.warning("%s attempt %d: %s", provider_name, attempt + 1, last_error)
                 continue
 
+            # Line-count guard: for tasks that only add/keep lines, reject output
+            # that is shorter than 70% of the input — this is silent truncation.
+            _ADDITIVE_TASKS = {"docstrings", "type_hints", "rename"}
+            if original_content and task.get("task") in _ADDITIVE_TASKS:
+                out_lines = patched.count("\n") + 1
+                if out_lines < line_count * 0.70:
+                    last_error = (
+                        f"truncated — output is {out_lines} lines vs {line_count} input lines "
+                        f"({int(100 * out_lines / line_count)}% of input)"
+                    )
+                    log.warning("%s attempt %d: %s", provider_name, attempt + 1, last_error)
+                    continue
+
             passed, val_out = _validate(task, file_path, patched, allow_prefixes)
             if not passed:
                 last_error = val_out.strip()
@@ -332,6 +360,8 @@ def run_task(
                 validation_passed=True, validation_output=val_out,
                 tokens_in=chat_result.tokens_in, tokens_out=chat_result.tokens_out,
                 error="",
+                finish_reason=chat_result.finish_reason,
+                task_type=task.get("task"),
             ), state_dir)
 
     return _done(RunResult(
@@ -396,12 +426,16 @@ def _done(result: RunResult, state_dir: Path) -> RunResult:
     runs_dir = state_dir / "runs"
     runs_dir.mkdir(parents=True, exist_ok=True)
     record = asdict(result)
-    # Advisory runs are auto-accepted — all advice is good advice.
-    if result.status == "ok" and len(result.run_id) > 19:
-        task_type = result.run_id[19:]
-        if task_type in _ADVISORY_TASKS:
-            record["accepted_at"] = datetime.now(timezone.utc).isoformat()
-            record["advisory"] = True
+    # Ensure finish_reason is always a plain string (guards against MagicMock in tests).
+    if record.get("finish_reason") is not None and not isinstance(record["finish_reason"], str):
+        record["finish_reason"] = str(record["finish_reason"])
+    # Derive task_type from run_id as a fallback if not set directly.
+    task_type = result.task_type or (result.run_id[19:] if len(result.run_id) > 19 else "")
+    record["task_type"] = task_type
+    # Mark advisory runs but do NOT auto-stamp accepted_at — that inflates acceptance
+    # rate metrics. Advisory runs show separately in fw report (FW-5).
+    if task_type in _ADVISORY_TASKS:
+        record["advisory"] = True
     (runs_dir / f"{result.run_id}.json").write_text(json.dumps(record, indent=2))
     return result
 
