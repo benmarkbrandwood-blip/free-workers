@@ -109,10 +109,14 @@ def ast_equivalent(original: str, patched: str) -> tuple[bool, str]:
     return False, "AST changed — worker modified logic, not just documentation/types"
 
 
+_TYPING_MODULES = frozenset({"typing", "typing_extensions", "__future__", "collections.abc"})
+
+
 def _normalise_ast(tree: ast.AST) -> ast.AST:
-    """Strip docstrings and return annotations so pure-doc changes compare equal."""
+    """Strip docstrings, annotations, and typing imports so pure-doc/type changes compare equal."""
     import copy
     tree = copy.deepcopy(tree)
+
     for node in ast.walk(tree):
         # Strip docstrings from modules, classes, and functions.
         if isinstance(node, (ast.Module, ast.ClassDef, ast.FunctionDef, ast.AsyncFunctionDef)):
@@ -136,12 +140,30 @@ def _normalise_ast(tree: ast.AST) -> ast.AST:
         # Strip variable annotations (x: int = 1 → x = 1).
         if isinstance(node, ast.AnnAssign):
             node.annotation = ast.Constant(value=None)
+
+    # Strip typing/future imports that workers add alongside type hints.
+    # These don't affect logic and should not cause the check to fail.
+    if isinstance(tree, ast.Module):
+        tree.body = [
+            stmt for stmt in tree.body
+            if not _is_typing_import(stmt)
+        ]
+
     # Clear line numbers so position differences don't affect the dump.
     for node in ast.walk(tree):
         for attr in ("lineno", "col_offset", "end_lineno", "end_col_offset"):
             if hasattr(node, attr):
                 setattr(node, attr, 0)
     return tree
+
+
+def _is_typing_import(stmt: ast.stmt) -> bool:
+    """Return True for `import typing` or `from typing import ...` style statements."""
+    if isinstance(stmt, ast.Import):
+        return any(alias.name.split(".")[0] in _TYPING_MODULES for alias in stmt.names)
+    if isinstance(stmt, ast.ImportFrom):
+        return (stmt.module or "").split(".")[0] in _TYPING_MODULES
+    return False
 
 
 def quotes_whitespace_normalised(findings: list[dict[str, Any]], source_text: str) -> tuple[bool, list[str]]:

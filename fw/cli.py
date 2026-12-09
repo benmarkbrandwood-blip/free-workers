@@ -275,6 +275,47 @@ def cmd_accept(args: argparse.Namespace) -> None:
     print(f"accepted {args.run_id}")
 
 
+def cmd_batch(args: argparse.Namespace) -> None:
+    from fw.batch import collect_files, dry_run_report, print_batch_summary, run_batch
+
+    task_type = args.task_type
+    state_dir = Path(args.state_dir) if args.state_dir else None
+    actual_state_dir = state_dir or Path.cwd() / "state"
+    providers = _load_providers()
+    tracker = QuotaTracker()
+    health = HealthTracker(state_dir=actual_state_dir)
+
+    files = collect_files(
+        task_type,
+        args.glob,
+        changed_since=args.changed_since or None,
+    )
+
+    if args.dry_run:
+        print(dry_run_report(task_type, files, providers, tracker))
+        return
+
+    if not files:
+        print(f"fw batch: no files to process for {task_type!r} with glob {args.glob!r}")
+        return
+
+    print(f"fw batch: {task_type} — {len(files)} file(s) to process")
+    task_base: dict = {}
+    if args.sensitivity:
+        task_base["sensitivity"] = args.sensitivity
+    if args.constraints:
+        task_base["constraints"] = args.constraints
+    if args.conventions:
+        task_base["conventions"] = args.conventions
+
+    entries, manifest = run_batch(
+        task_type, files, task_base, providers, tracker,
+        state_dir=state_dir, health=health,
+    )
+    print_batch_summary(entries)
+    print(f"\nmanifest: {manifest}")
+
+
 def cmd_bench(args: argparse.Namespace) -> None:
     from fw.bench import list_cases, load_results, print_table, run_case, run_smoke, run_stage
 
@@ -528,6 +569,16 @@ def main() -> None:
     )
     p_install_mcp.add_argument("--project-dir", default=None, help="Project root (default: cwd)")
 
+    p_batch = sub.add_parser("batch", help="Run a task type against a set of files")
+    p_batch.add_argument("task_type", help="Task type (e.g. docstrings, type_hints, review)")
+    p_batch.add_argument("--glob", required=True, metavar="PATTERN", help="Glob pattern for files, e.g. 'fw/*.py'")
+    p_batch.add_argument("--changed-since", default="", metavar="REF", help="Only process files changed since git ref (e.g. HEAD~1)")
+    p_batch.add_argument("--dry-run", action="store_true", help="List files and quota, don't run")
+    p_batch.add_argument("--sensitivity", default="", help="Privacy level: P0, P1, P2 (default: normal)")
+    p_batch.add_argument("--constraints", default="", help="Short rules to pass to the worker (e.g. 'do not rename public API')")
+    p_batch.add_argument("--conventions", default="", help="Style conventions to pass to the worker (e.g. 'Google-style docstrings')")
+    p_batch.add_argument("--state-dir", default=None, help="Override state directory")
+
     p_bench = sub.add_parser("bench", help="Run a benchmark case against providers")
     p_bench.add_argument("case_id", nargs="?", default="", help="Bench case ID to run")
     p_bench.add_argument("--providers", default="", help="Comma-separated provider names")
@@ -566,6 +617,8 @@ def main() -> None:
         cmd_install_desktop(args)
     elif args.command == "install-mcp":
         cmd_install_mcp(args)
+    elif args.command == "batch":
+        cmd_batch(args)
     elif args.command == "bench":
         cmd_bench(args)
     else:
