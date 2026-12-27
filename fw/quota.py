@@ -15,6 +15,8 @@ from dataclasses import dataclass
 from datetime import date, datetime
 from pathlib import Path
 
+from fw.config import PROJECT_ROOT
+
 SAFETY = 0.90  # stop at this fraction of the configured limit
 
 
@@ -31,7 +33,7 @@ class QuotaStatus:
 
 class QuotaTracker:
     def __init__(self, db_path: Path | None = None) -> None:
-        self._db = db_path or (Path.cwd() / "state" / "usage.db")
+        self._db = db_path or (PROJECT_ROOT / "state" / "usage.db")
         self._db.parent.mkdir(parents=True, exist_ok=True)
         self._init_db()
 

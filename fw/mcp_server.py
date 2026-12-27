@@ -8,6 +8,9 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from dotenv import load_dotenv
+
+from fw.config import PROJECT_ROOT
+
 load_dotenv()
 
 from mcp.server.mcpserver import MCPServer
@@ -24,7 +27,7 @@ _health = HealthTracker()
 
 
 def _state_dir() -> Path:
-    return Path.cwd() / "state"
+    return PROJECT_ROOT / "state"
 
 
 @mcp.tool(description=(
@@ -96,9 +99,8 @@ def fw_status() -> str:
 ))
 def fw_review(run_id: str) -> str:
     """Return the diff (code tasks) or text output (text tasks) for a run."""
-    from fw.runner import load_run
-
     from fw.patches import load_patch
+    from fw.runner import load_run
 
     state_dir = _state_dir()
     try:

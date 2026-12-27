@@ -10,6 +10,9 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from dotenv import load_dotenv
+
+from fw.config import PROJECT_ROOT
+
 load_dotenv()
 
 from fw.config import load_providers
@@ -114,7 +117,7 @@ def cmd_run(args: argparse.Namespace) -> None:
     providers = _load_providers()
     tracker = QuotaTracker()
     state_dir = Path(args.state_dir) if args.state_dir else None
-    actual_state_dir = state_dir or Path.cwd() / "state"
+    actual_state_dir = state_dir or PROJECT_ROOT / "state"
     health = HealthTracker(state_dir=actual_state_dir)
 
     if getattr(args, "ensemble", False) or getattr(args, "council", False):
@@ -162,7 +165,7 @@ def cmd_review(args: argparse.Namespace) -> None:
     from fw.runner import load_run
 
     state_dir = Path(args.state_dir) if args.state_dir else None
-    actual_state_dir = state_dir or Path.cwd() / "state"
+    actual_state_dir = state_dir or PROJECT_ROOT / "state"
 
     try:
         run = load_run(args.run_id, actual_state_dir)
@@ -210,7 +213,7 @@ def cmd_apply(args: argparse.Namespace) -> None:
     file_path = Path(run["files"][0])
     apply_patch(args.run_id, file_path, state_dir)
 
-    runs_dir = (state_dir or Path.cwd() / "state") / "runs"
+    runs_dir = (state_dir or PROJECT_ROOT / "state") / "runs"
     run_file = runs_dir / f"{args.run_id}.json"
     if run_file.exists():
         run_data = json.loads(run_file.read_text())
@@ -249,7 +252,7 @@ def cmd_discard(args: argparse.Namespace) -> None:
     state_dir = Path(args.state_dir) if args.state_dir else None
     discard_patch(args.run_id, state_dir)
 
-    runs_dir = (state_dir or Path.cwd() / "state") / "runs"
+    runs_dir = (state_dir or PROJECT_ROOT / "state") / "runs"
     run_file = runs_dir / f"{args.run_id}.json"
     if run_file.exists():
         run_data = json.loads(run_file.read_text())
@@ -265,7 +268,7 @@ def cmd_discard(args: argparse.Namespace) -> None:
 def cmd_accept(args: argparse.Namespace) -> None:
     """Stamp accepted_at on a text/json run record (the acceptance path for non-code outputs)."""
     state_dir = Path(args.state_dir) if args.state_dir else None
-    runs_dir = (state_dir or Path.cwd() / "state") / "runs"
+    runs_dir = (state_dir or PROJECT_ROOT / "state") / "runs"
     run_file = runs_dir / f"{args.run_id}.json"
     if not run_file.exists():
         print(f"fw: run record not found: {args.run_id}", file=sys.stderr)
@@ -287,7 +290,7 @@ def cmd_batch(args: argparse.Namespace) -> None:
 
     task_type = args.task_type
     state_dir = Path(args.state_dir) if args.state_dir else None
-    actual_state_dir = state_dir or Path.cwd() / "state"
+    actual_state_dir = state_dir or PROJECT_ROOT / "state"
     providers = _load_providers()
     tracker = QuotaTracker()
     health = HealthTracker(state_dir=actual_state_dir)

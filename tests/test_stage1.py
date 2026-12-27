@@ -5,6 +5,10 @@ import subprocess
 import sys
 import os
 
+import pytest
+
+from fw.config import load_providers
+
 FW = [sys.executable, "-m", "fw.cli"]
 ROOT = Path(__file__).parent.parent
 
@@ -20,15 +24,18 @@ def test_providers_shows_key_status():
     assert "YES" in r.stdout or "NO" in r.stdout or "--" in r.stdout
 
 
-def test_missing_config_gives_named_error(tmp_path):
-    """fw providers from a directory with no config/ gives a clear error, not a traceback."""
+def test_providers_works_outside_project(tmp_path):
+    """Config is found next to the package, whatever the current directory."""
     r = subprocess.run(
         FW + ["providers"],
         capture_output=True, text=True,
         cwd=tmp_path,
         env={**os.environ, "PYTHONPATH": str(ROOT)},
     )
-    assert r.returncode != 0
-    assert "Traceback" not in r.stderr
-    # error message should name the missing file
-    assert "providers.toml" in r.stdout + r.stderr or "config" in r.stdout + r.stderr
+    assert r.returncode == 0, r.stderr
+    assert "local_ollama" in r.stdout
+
+
+def test_missing_config_gives_named_error(tmp_path):
+    with pytest.raises(SystemExit, match="providers.toml"):
+        load_providers(tmp_path)

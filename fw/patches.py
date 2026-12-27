@@ -5,9 +5,11 @@ from __future__ import annotations
 import difflib
 from pathlib import Path
 
+from fw.config import PROJECT_ROOT
+
 
 def _patches_dir(state_dir: Path | None) -> Path:
-    base = state_dir if state_dir is not None else Path.cwd() / "state"
+    base = state_dir if state_dir is not None else PROJECT_ROOT / "state"
     return base / "patches"
 
 

@@ -19,6 +19,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Iterator
 
+from fw.config import PROJECT_ROOT
 
 # ---------------------------------------------------------------------------
 # Public entry points
@@ -205,7 +206,7 @@ def _fully_typed(path: Path) -> bool:
 
 
 def _save_manifest(task_type: str, entries: list[BatchEntry], state_dir: Path | None) -> Path:
-    base = state_dir or Path.cwd() / "state"
+    base = state_dir or PROJECT_ROOT / "state"
     mdir = base / "batch"
     mdir.mkdir(parents=True, exist_ok=True)
     ts = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S")

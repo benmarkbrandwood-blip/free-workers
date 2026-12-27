@@ -7,6 +7,8 @@ import math
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from fw.config import PROJECT_ROOT
+
 _ADVISORY_TASKS = frozenset({"advise", "critique", "devils_advocate"})
 
 
@@ -74,7 +76,7 @@ class ReportSummary:
 def load_report(state_dir: Path | None = None) -> ReportSummary:
     """Read all run JSON records and return aggregated statistics."""
     if state_dir is None:
-        state_dir = Path.cwd() / "state"
+        state_dir = PROJECT_ROOT / "state"
 
     runs_dir = state_dir / "runs"
     if not runs_dir.exists():
@@ -284,7 +286,7 @@ def load_prompts_analysis(state_dir: Path | None = None) -> list[dict]:
       {task, total_discards, reasons: list[str]}
     """
     if state_dir is None:
-        state_dir = Path.cwd() / "state"
+        state_dir = PROJECT_ROOT / "state"
 
     runs_dir = state_dir / "runs"
     if not runs_dir.exists():

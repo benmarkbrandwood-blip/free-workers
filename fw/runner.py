@@ -10,23 +10,30 @@ from __future__ import annotations
 
 import json
 import logging
+import re
 import tempfile
 from dataclasses import asdict, dataclass, field
 from datetime import datetime, timezone
 from pathlib import Path
 
 from fw.api_client import (
-    ApiClient, AuthError, ConnectionError, FwError, ModelError, ProviderError, QuotaError,
+    ApiClient,
+    AuthError,
+    ConnectionError,
+    FwError,
+    ModelError,
+    ProviderError,
+    QuotaError,
 )
+from fw.config import PROJECT_ROOT
 from fw.health import HealthTracker
 from fw.patches import make_patch
 from fw.quota import QuotaTracker
 from fw.router import SecretDetectedError, pick_providers
 from fw.secrets_scan import find_secrets
-from fw.tasks import build_messages, extract_code, extract_json, get_output_kind, _OUTPUT_KIND
+from fw.tasks import _OUTPUT_KIND, build_messages, extract_code, extract_json, get_output_kind
 from fw.validate import ast_equivalent, validate_commands
 
-import re
 _CONSEC_DOCSTRING_RE = re.compile(r'"""[^"]*"""\s*\n\s*"""', re.DOTALL)
 _WS_RE = re.compile(r"\s+")
 
@@ -79,7 +86,7 @@ def run_task(
     Never modifies source files. Returns a RunResult with status ok/failed/refused.
     """
     if state_dir is None:
-        state_dir = Path.cwd() / "state"
+        state_dir = PROJECT_ROOT / "state"
 
     _now = datetime.now(timezone.utc)
     run_id = (
@@ -432,7 +439,7 @@ def run_council(
 ) -> list[RunResult]:
     """Fan out the same task to every eligible provider. Returns one RunResult per provider."""
     if state_dir is None:
-        state_dir = Path.cwd() / "state"
+        state_dir = PROJECT_ROOT / "state"
 
     from fw.config import load_task_routes
     from fw.verify import load_verify_cache
@@ -465,7 +472,7 @@ def run_council(
 
 def load_run(run_id: str, state_dir: Path | None = None) -> dict:
     if state_dir is None:
-        state_dir = Path.cwd() / "state"
+        state_dir = PROJECT_ROOT / "state"
     return json.loads((state_dir / "runs" / f"{run_id}.json").read_text())
 
 

@@ -9,11 +9,13 @@ from datetime import datetime, timezone
 from pathlib import Path
 from string import Template
 
+from fw.config import PROJECT_ROOT
+
 
 def build_dashboard_data(state_dir: Path | None = None) -> dict:
     """Aggregate run records into dashboard-ready data."""
     if state_dir is None:
-        state_dir = Path.cwd() / "state"
+        state_dir = PROJECT_ROOT / "state"
 
     runs_dir = state_dir / "runs"
     if not runs_dir.exists():

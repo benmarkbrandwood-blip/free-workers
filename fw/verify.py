@@ -9,6 +9,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from fw.api_client import ApiClient, FwError
+from fw.config import PROJECT_ROOT
 
 _VERIFY_MESSAGES = [
     {"role": "user", "content": "Reply with the single word OK and nothing else."}
@@ -66,7 +67,7 @@ def save_verify_cache(
 ) -> Path:
     """Persist ok-provider latencies to state/verify_cache.json."""
     if state_dir is None:
-        state_dir = Path.cwd() / "state"
+        state_dir = PROJECT_ROOT / "state"
     state_dir.mkdir(parents=True, exist_ok=True)
     cache = {
         r.provider: r.latency_ms
@@ -81,7 +82,7 @@ def save_verify_cache(
 def load_verify_cache(state_dir: Path | None = None) -> dict:
     """Load latency cache from state/verify_cache.json. Returns {} if absent."""
     if state_dir is None:
-        state_dir = Path.cwd() / "state"
+        state_dir = PROJECT_ROOT / "state"
     path = state_dir / "verify_cache.json"
     if not path.exists():
         return {}
