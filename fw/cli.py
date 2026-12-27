@@ -9,11 +9,10 @@ import sys
 from datetime import datetime, timezone
 from pathlib import Path
 
-from dotenv import load_dotenv
 
-from fw.config import PROJECT_ROOT
+from fw.config import PROJECT_ROOT, load_env
 
-load_dotenv()
+load_env()
 
 from fw.config import load_providers
 from fw.health import HealthTracker
@@ -545,13 +544,31 @@ def cmd_report(args: argparse.Namespace) -> None:
             print(f"    → {d['reason']}")
 
 
+def cmd_init(args: argparse.Namespace) -> None:
+    from fw.config import PROJECT_ROOT, init_home
+
+    for path in init_home():
+        print(f"wrote {path}")
+    print(f"Free Workers folder: {PROJECT_ROOT}")
+
+
 def main() -> None:
+    from fw.config import ConfigError
+
+    try:
+        _main()
+    except ConfigError as e:
+        sys.exit(str(e))
+
+
+def _main() -> None:
     parser = argparse.ArgumentParser(
         prog="fw",
         description="Free Workers — delegate small tasks to free AI providers.",
     )
     sub = parser.add_subparsers(dest="command", metavar="COMMAND")
 
+    sub.add_parser("init", help="Write editable config and .env to the Free Workers folder")
     sub.add_parser("providers", help="List configured providers and key status")
     sub.add_parser("status", help="Show quota remaining per provider")
 
@@ -635,7 +652,9 @@ def main() -> None:
 
     args = parser.parse_args()
 
-    if args.command == "providers":
+    if args.command == "init":
+        cmd_init(args)
+    elif args.command == "providers":
         cmd_providers(args)
     elif args.command == "status":
         cmd_status(args)

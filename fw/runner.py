@@ -281,7 +281,12 @@ def run_task(
             ), state_dir)
 
         # API path: up to 2 attempts with feedback on failure.
-        client = ApiClient(cfg)
+        try:
+            client = ApiClient(cfg)
+        except FwError as e:  # e.g. account ID not set
+            last_error = str(e)
+            log.warning("%s: %s", provider_name, e)
+            continue
         last_response_text: str | None = None
 
         for attempt in range(2):

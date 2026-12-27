@@ -144,7 +144,7 @@ allow_scarce    = true                 # require allow_scarce: true in task requ
 [providers.codex_cli]
 kind            = "cli"
 command         = "codex"
-binary_path     = "/home/benbrandwood/.local/bin/codex"   # v0.174.0, confirmed 2026-12-05
+binary_path     = "~/.local/bin/codex"   # v0.174.0, confirmed 2026-12-05
 subcommand      = "exec"               # non-interactive mode: codex exec -p "..."
 prompt_flag     = "-p"
 api_key_env     = "OPENAI_API_KEY"
@@ -160,7 +160,7 @@ allow_scarce    = true
 [providers.kiro_cli]
 kind            = "cli"
 command         = "kiro-cli"
-binary_path     = "/home/benbrandwood/.local/bin/kiro-cli"  # v3.8.2, confirmed 2026-12-05
+binary_path     = "~/.local/bin/kiro-cli"  # v3.8.2, confirmed 2026-12-05
 billing         = "none"
 enabled         = true
 trains_on_data  = true                 # by default; opt out in Settings > Application > Telemetry
@@ -174,7 +174,7 @@ allow_scarce    = true
 [providers.grok_cli]
 kind            = "cli"
 command         = "grok"
-binary_path     = "/home/benbrandwood/.local/bin/grok"      # v2.0.13, confirmed 2026-12-05
+binary_path     = "~/.local/bin/grok"      # v2.0.13, confirmed 2026-12-05
 billing         = "none"
 enabled         = true
 trains_on_data  = "unclear"

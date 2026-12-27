@@ -7,7 +7,7 @@ import os
 
 import pytest
 
-from fw.config import load_providers
+from fw.config import ConfigError, load_providers
 
 FW = [sys.executable, "-m", "fw.cli"]
 ROOT = Path(__file__).parent.parent
@@ -37,5 +37,5 @@ def test_providers_works_outside_project(tmp_path):
 
 
 def test_missing_config_gives_named_error(tmp_path):
-    with pytest.raises(SystemExit, match="providers.toml"):
+    with pytest.raises(ConfigError, match="providers.toml"):
         load_providers(tmp_path)

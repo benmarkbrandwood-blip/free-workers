@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import os
+import shutil
 import time
 from dataclasses import dataclass
 from pathlib import Path
@@ -94,10 +95,10 @@ def load_verify_cache(state_dir: Path | None = None) -> dict:
 
 def _verify_cli(name: str, cfg: dict) -> VerifyResult:
     """Run a one-shot CLI probe and report ok/failed/skipped."""
-    from fw.cli_runner import CliError, run_cli
+    from fw.cli_runner import CliError, resolve_binary, run_cli
 
-    binary_path = cfg.get("binary_path", cfg.get("command", ""))
-    if binary_path and not os.path.exists(binary_path):
+    binary_path = resolve_binary(cfg)
+    if binary_path and not shutil.which(binary_path):
         return VerifyResult(name, "skipped", None, f"binary not found: {binary_path}")
 
     key_env = cfg.get("api_key_env", "")

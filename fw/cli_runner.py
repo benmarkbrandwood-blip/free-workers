@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import logging
+import os
+import shutil
 import subprocess
 import tempfile
 
@@ -30,6 +32,15 @@ def messages_to_prompt(messages: list[dict]) -> str:
     return "\n\n".join(parts)
 
 
+def resolve_binary(cfg: dict) -> str:
+    """binary_path (~ allowed), falling back to PATH if that file is not there."""
+    command = cfg.get("command", "")
+    path = os.path.expanduser(cfg.get("binary_path", ""))
+    if not path:
+        return command
+    return path if os.path.exists(path) else shutil.which(command) or path
+
+
 def run_cli(
     messages: list[dict],
     cfg: dict,
@@ -45,7 +56,7 @@ def run_cli(
       command [subcommand] [subprocess_flags] prompt         # if no prompt_flag
     """
     provider_name = cfg.get("name", "cli")
-    command = cfg.get("binary_path") or cfg.get("command", "")
+    command = resolve_binary(cfg)
     subcommand: str = cfg.get("subcommand", "")
     prompt_flag: str = cfg.get("prompt_flag", "")
     subprocess_flags: list[str] = cfg.get("subprocess_flags", [])

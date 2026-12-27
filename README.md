@@ -28,8 +28,20 @@ Working commands: `fw run`, `fw review`, `fw apply`, `fw accept`, `fw discard`,
 Available on PyPI: https://pypi.org/project/free-workers/
 
 ```bash
-pip install free-workers
+pip install "free-workers[mcp]"
+fw init        # writes ~/.free-workers/.env and editable config
 ```
+
+Add your API keys to `~/.free-workers/.env`, then register the MCP server with
+Claude Code:
+
+```bash
+claude mcp add --scope user free-workers -- "$(which fw-mcp)"
+```
+
+Config, keys and run state live in `~/.free-workers` (set `FW_HOME` to move
+them). Without `fw init`, built-in defaults are used with the CLI agents turned
+off, because they can train on your data until you opt out.
 
 Or to develop from source (Python 3.10+ required):
 
@@ -38,32 +50,8 @@ python3.10 -m venv .venv && source .venv/bin/activate
 pip install -e ".[dev]"
 ```
 
-For the MCP server:
-
-```bash
-pip install -e ".[mcp]"
-```
-
-Copy `.env.example` to `.env` and add your API keys:
-
-```
-GROQ_API_KEY=...
-GEMINI_API_KEY=...
-CLOUDFLARE_API_KEY=...
-CLOUDFLARE_ACCOUNT_ID=...
-```
-
-Register the MCP server globally (all Claude Code sessions):
-
-```bash
-fw install-mcp            # writes ~/.mcp.json — restart Claude Code after
-```
-
-Or install the desktop launcher (also registers the MCP):
-
-```bash
-fw install-desktop        # .desktop entry + ~/.mcp.json
-```
+From a source checkout, use `pip install -e ".[dev,mcp]"`, copy `.env.example`
+to `.env`, and register `.venv/bin/fw-mcp` the same way.
 
 Check everything is working:
 
@@ -115,7 +103,7 @@ fw accept <run_id>         # mark as accepted (resolves pending state)
 fw discard <run_id>        # discard if wrong
 ```
 
-**MCP tools** (available in Claude Code after `fw install-mcp`):
+**MCP tools** (available in Claude Code after registering the server):
 
 ```python
 fw_status()

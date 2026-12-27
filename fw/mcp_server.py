@@ -7,11 +7,10 @@ import json
 from datetime import datetime, timezone
 from pathlib import Path
 
-from dotenv import load_dotenv
 
-from fw.config import PROJECT_ROOT
+from fw.config import PROJECT_ROOT, load_env
 
-load_dotenv()
+load_env()
 
 from mcp.server.mcpserver import MCPServer
 
@@ -251,5 +250,9 @@ def fw_council(task_json: str) -> str:
     return "\n\n".join(lines)
 
 
-if __name__ == "__main__":
+def main() -> None:
     asyncio.run(mcp.run_stdio_async())
+
+
+if __name__ == "__main__":
+    main()

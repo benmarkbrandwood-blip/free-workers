@@ -209,9 +209,13 @@ class ApiClient:
 
     def _safe_json(self, resp: httpx.Response) -> dict:
         try:
-            return resp.json()
+            body = resp.json()
         except Exception:
             return {}
+        # Gemini wraps its error object in a list.
+        if isinstance(body, list) and body:
+            body = body[0]
+        return body if isinstance(body, dict) else {}
 
     def _parse(self, resp: httpx.Response) -> ChatResult:
         body = self._safe_json(resp)
