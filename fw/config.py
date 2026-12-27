@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import os
+import re
 import sys
 from pathlib import Path
 
@@ -107,6 +108,16 @@ CLOUDFLARE_ACCOUNT_ID=
 """
 
 
+def _disable_cli_agents(toml_text: str) -> str:
+    """Turn off every CLI provider, keeping the file's comments and layout."""
+    sections = re.split(r"(?m)^(?=\[)", toml_text)
+    return "".join(
+        re.sub(r"(?m)^(enabled\s*=\s*)true", r"\1false", section)
+        if re.search(r'(?m)^kind\s*=\s*"cli"', section) else section
+        for section in sections
+    )
+
+
 def init_home(root: Path | None = None) -> list[Path]:
     """Write editable config and a .env template. Never overwrites a file."""
     root = root or PROJECT_ROOT
@@ -115,7 +126,10 @@ def init_home(root: Path | None = None) -> list[Path]:
     for name in ("providers.toml", "policy.toml"):
         source = BUNDLED_DIR / name
         if source.exists():
-            wanted[root / "config" / name] = source.read_text()
+            text = source.read_text()
+            if name == "providers.toml":
+                text = _disable_cli_agents(text)
+            wanted[root / "config" / name] = text
     written = []
     for path, text in wanted.items():
         if not path.exists():

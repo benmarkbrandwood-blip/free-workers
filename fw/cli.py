@@ -511,10 +511,12 @@ def cmd_report(args: argparse.Namespace) -> None:
     discarded_total = sum(s.discarded for s in summary.by_provider)
     print(f"Total {summary.total_runs} runs{date_range} — {ok_total} ok, {failed_total} failed")
     print(f"Tokens delegated: {summary.tokens_in_total:,} in / {summary.tokens_out_total:,} out")
-    if ok_total > 0:
+    advisory_total = sum(t.advisory for t in summary.by_task)
+    reviewable = ok_total - advisory_total  # advice is never reviewed
+    if reviewable > 0:
         kept = applied_total + accepted_total
-        rate = int(100 * kept / ok_total)
-        print(f"Acceptance rate: {rate}% ({applied_total} applied + {accepted_total} accepted = {kept}/{ok_total} ok runs kept, {discarded_total} discarded)")
+        rate = int(100 * kept / reviewable)
+        print(f"Acceptance rate: {rate}% ({applied_total} applied + {accepted_total} accepted = {kept}/{reviewable} reviewable runs kept, {discarded_total} discarded; {advisory_total} advisory runs excluded)")
 
     if summary.by_task:
         print()

@@ -5,11 +5,12 @@ from __future__ import annotations
 import json
 import sys
 import webbrowser
-from datetime import datetime, timezone
+from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 from string import Template
 
 from fw.config import PROJECT_ROOT
+from fw.report import OUTCOMES, outcome_of, task_of
 
 
 def build_dashboard_data(state_dir: Path | None = None) -> dict:
@@ -25,17 +26,16 @@ def build_dashboard_data(state_dir: Path | None = None) -> dict:
     if not run_files:
         return _empty_data()
 
-    _ADVISORY = {"advise", "critique", "devils_advocate"}
-
     by_provider: dict[str, dict] = {}
     by_task: dict[str, dict] = {}
-    outcomes = {"applied": 0, "discarded": 0, "pending": 0, "failed": 0, "refused": 0}
-    timeline: dict[str, int] = {}
-    task_types: dict[str, int] = {}
+    outcomes = dict.fromkeys(OUTCOMES, 0)
+    timeline: dict[date, int] = {}
     tokens_in_total = 0
     tokens_out_total = 0
+    tokens_out_kept = 0
     advisory_count = 0
     advisory_words = 0
+    stamps: list[str] = []
 
     for path in run_files:
         try:
@@ -45,95 +45,68 @@ def build_dashboard_data(state_dir: Path | None = None) -> dict:
 
         run_id: str = data.get("run_id", path.stem)
         provider = data.get("provider") or "none"
-        status = data.get("status", "")
         tokens_in = data.get("tokens_in") or 0
         tokens_out = data.get("tokens_out") or 0
-        task_type = run_id[16:].replace("_", " ") if len(run_id) > 16 else "task"
+        task_type = task_of(data, run_id).replace("_", " ")
+        outcome = outcome_of(data, run_id)
 
-        if provider not in by_provider:
-            by_provider[provider] = {
-                "provider": provider, "total": 0, "ok": 0, "failed": 0,
-                "applied": 0, "discarded": 0, "pending": 0,
-                "tokens_in": 0, "tokens_out": 0,
-            }
-        if task_type not in by_task:
-            by_task[task_type] = {
-                "task": task_type, "total": 0, "ok": 0, "failed": 0,
-                "applied": 0, "discarded": 0, "pending": 0,
-            }
-        p = by_provider[provider]
-        bt = by_task[task_type]
-        p["total"] += 1
-        bt["total"] += 1
+        p = by_provider.setdefault(provider, {
+            "provider": provider, "total": 0, "tokens_in": 0, "tokens_out": 0,
+            **dict.fromkeys(OUTCOMES, 0),
+        })
+        bt = by_task.setdefault(task_type, {
+            "task": task_type, "total": 0, **dict.fromkeys(OUTCOMES, 0),
+        })
+        for row in (p, bt):
+            row["total"] += 1
+            row[outcome] += 1
+        outcomes[outcome] += 1
+
         p["tokens_in"] += tokens_in
         p["tokens_out"] += tokens_out
-
-        if status == "ok":
-            p["ok"] += 1
-            bt["ok"] += 1
-            if data.get("applied_at") or data.get("accepted_at"):
-                p["applied"] += 1
-                bt["applied"] += 1
-                outcomes["applied"] += 1
-            elif data.get("discarded_at"):
-                p["discarded"] += 1
-                bt["discarded"] += 1
-                outcomes["discarded"] += 1
-            else:
-                p["pending"] += 1
-                bt["pending"] += 1
-                outcomes["pending"] += 1
-        elif status == "failed":
-            p["failed"] += 1
-            bt["failed"] += 1
-            outcomes["failed"] += 1
-        else:
-            outcomes["refused"] += 1
-
         tokens_in_total += tokens_in
         tokens_out_total += tokens_out
+        if outcome == "applied":
+            tokens_out_kept += tokens_out
 
-        # Count advisory runs and approximate word count from output files.
-        raw_task = run_id[19:] if len(run_id) > 19 else ""
-        if data.get("advisory") or raw_task in _ADVISORY:
+        if outcome == "advice":
             advisory_count += 1
-            if status == "ok" and data.get("output_path"):
+            if data.get("output_path"):
                 try:
-                    text = Path(data["output_path"]).read_text()
-                    advisory_words += len(text.split())
+                    advisory_words += len(Path(data["output_path"]).read_text().split())
                 except OSError:
                     pass
 
-        # Timeline: group by date (run_id starts with YYYYMMDDTHHMMSS)
-        date_str = run_id[:8] if len(run_id) >= 8 else "unknown"
+        # run_id timestamps are UTC.
         try:
-            d = datetime.strptime(date_str, "%Y%m%d")
-            date_key = d.strftime("%Y-%m-%d")
+            day = datetime.strptime(run_id[:8], "%Y%m%d").date()
         except ValueError:
-            date_key = date_str
-        timeline[date_key] = timeline.get(date_key, 0) + 1
+            continue
+        stamps.append(run_id[:8])
+        timeline[day] = timeline.get(day, 0) + 1
 
-        task_types[task_type] = task_types.get(task_type, 0) + 1
+    # Include the days with no runs, so gaps show as gaps.
+    days: list[date] = []
+    if timeline:
+        first, last = min(timeline), max(timeline)
+        days = [first + timedelta(days=i) for i in range((last - first).days + 1)]
 
-    total_runs = sum(p["total"] for p in by_provider.values())
-    start_date = run_files[0].stem[:8] if run_files else None
-    end_date = run_files[-1].stem[:8] if run_files else None
+    def _rows(groups: dict) -> list[dict]:
+        return sorted(groups.values(), key=lambda row: row["total"], reverse=True)
 
     return {
         "generated_at": datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M UTC"),
-        "total_runs": total_runs,
+        "total_runs": sum(outcomes.values()),
         "tokens_in_total": tokens_in_total,
         "tokens_out_total": tokens_out_total,
-        "start_date": start_date,
-        "end_date": end_date,
-        "by_provider": list(by_provider.values()),
+        "tokens_out_kept": tokens_out_kept,
+        "start_date": min(stamps, default=None),
+        "end_date": max(stamps, default=None),
+        "by_provider": _rows(by_provider),
         "outcomes": outcomes,
-        "timeline": [{"date": k, "count": v} for k, v in sorted(timeline.items())],
-        "task_types": sorted(
-            [{"name": k, "count": v} for k, v in task_types.items()],
-            key=lambda x: x["count"], reverse=True,
-        )[:10],
-        "by_task": sorted(by_task.values(), key=lambda x: x["total"], reverse=True)[:10],
+        "timeline": [{"date": d.isoformat(), "count": timeline.get(d, 0)} for d in days],
+        "by_task": _rows(by_task),
+        "task_types": [{"name": t["task"], "count": t["total"]} for t in _rows(by_task)],
         "advisory_count": advisory_count,
         "advisory_words": advisory_words,
     }
@@ -148,7 +121,8 @@ def _empty_data() -> dict:
         "start_date": None,
         "end_date": None,
         "by_provider": [],
-        "outcomes": {"applied": 0, "discarded": 0, "pending": 0, "failed": 0, "refused": 0},
+        "tokens_out_kept": 0,
+        "outcomes": dict.fromkeys(OUTCOMES, 0),
         "timeline": [],
         "task_types": [],
         "by_task": [],
@@ -159,17 +133,16 @@ def _empty_data() -> dict:
 
 def render_html(data: dict) -> str:
     """Render the dashboard HTML from aggregated data."""
-    ok_total = sum(p["ok"] for p in data["by_provider"])
-    applied = data["outcomes"]["applied"]
-    acceptance_pct = int(100 * applied / ok_total) if ok_total > 0 else 0
-    # tokens_saved = output tokens generated by workers (work Claude didn't do)
-    tokens_saved = data["tokens_out_total"]
+    # Same definition as `fw report`: kept / successful runs that get reviewed.
+    outcomes = data["outcomes"]
+    reviewable = outcomes["applied"] + outcomes["discarded"] + outcomes["pending"]
+    acceptance_pct = int(100 * outcomes["applied"] / reviewable) if reviewable else 0
 
     def _fmt(n: int) -> str:
         if n >= 1_000_000:
-            return f"{n // 1_000_000}M"
+            return f"{n / 1_000_000:.1f}M"
         if n >= 1_000:
-            return f"{n // 1_000}k"
+            return f"{n / 1_000:.1f}k"
         return str(n)
 
     advisory_count = data.get("advisory_count", 0)
@@ -180,7 +153,7 @@ def render_html(data: dict) -> str:
         total_runs=data["total_runs"],
         tokens_in=_fmt(data["tokens_in_total"]),
         tokens_out=_fmt(data["tokens_out_total"]),
-        tokens_saved=_fmt(tokens_saved),
+        tokens_kept=_fmt(data["tokens_out_kept"]),
         acceptance_pct=acceptance_pct,
         advisory_count=advisory_count,
         advisory_words=_fmt(advisory_words),
@@ -296,7 +269,9 @@ _HTML_TEMPLATE = Template(
   .charts { display: grid; grid-template-columns: repeat(auto-fit, minmax(360px, 1fr)); gap: 18px; }
   .chart-card { background: #1e2433; border-radius: 10px; padding: 20px; }
   .chart-title { font-size: 0.85rem; font-weight: 600; color: #94a3b8; margin: 0 0 14px; text-transform: uppercase; letter-spacing: 0.05em; }
-  canvas { max-height: 240px; }
+  canvas { max-height: 280px; }
+  .chart-card.wide { grid-column: 1 / -1; }
+  .chart-card.wide canvas { max-height: 340px; }
   .footer { margin-top: 20px; font-size: 0.72rem; color: #334155; text-align: center; }
   .guide { margin-top: 28px; display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 18px; }
   .guide-card { background: #1e2433; border-radius: 10px; padding: 20px 24px; }
@@ -319,16 +294,16 @@ _HTML_TEMPLATE = Template(
     <div class="stat-value">$total_runs</div>
   </div>
   <div class="stat">
-    <div class="stat-label">Tokens In</div>
+    <div class="stat-label">Sent to Workers (tokens)</div>
     <div class="stat-value">$tokens_in</div>
   </div>
   <div class="stat">
-    <div class="stat-label">Tokens Out</div>
+    <div class="stat-label">Received Back (tokens)</div>
     <div class="stat-value">$tokens_out</div>
   </div>
   <div class="stat">
-    <div class="stat-label">Tokens Saved</div>
-    <div class="stat-value">$tokens_saved</div>
+    <div class="stat-label">Received and Kept (tokens)</div>
+    <div class="stat-value">$tokens_kept</div>
   </div>
   <div class="stat">
     <div class="stat-label">Acceptance</div>
@@ -344,25 +319,27 @@ _HTML_TEMPLATE = Template(
   </div>
 </div>
 
+<p class="subtitle">Token counts cover the final attempt of each recorded run. Retries, failed attempts and bench runs are not included, and CLI agents report no tokens.</p>
+
 <div class="charts">
   <div class="chart-card">
     <div class="chart-title">Outcomes</div>
     <canvas id="chartOutcomes"></canvas>
   </div>
-  <div class="chart-card">
+  <div class="chart-card wide">
     <div class="chart-title">Runs by Provider</div>
     <canvas id="chartProviders"></canvas>
   </div>
   <div class="chart-card">
-    <div class="chart-title">Tokens Delegated</div>
+    <div class="chart-title">Tokens Sent and Received</div>
     <canvas id="chartTokens"></canvas>
   </div>
   <div class="chart-card">
-    <div class="chart-title">Daily Runs</div>
+    <div class="chart-title">Daily Runs (UTC)</div>
     <canvas id="chartTimeline"></canvas>
   </div>
-  <div class="chart-card">
-    <div class="chart-title">Acceptance by Task Type</div>
+  <div class="chart-card wide">
+    <div class="chart-title">Outcomes by Task Type</div>
     <canvas id="chartTaskTypes"></canvas>
   </div>
 </div>
@@ -450,14 +427,25 @@ const DATA = $json_data;
 Chart.defaults.color = '#64748b';
 Chart.defaults.borderColor = '#2d3748';
 
+const SERIES = [
+  ['applied', 'Kept (applied or accepted)', '#22c55e'], ['discarded', 'Discarded', '#ef4444'],
+  ['pending', 'Pending review', '#f59e0b'], ['advice', 'Advice (not reviewed)', '#a78bfa'],
+  ['failed', 'Failed', '#6366f1'], ['refused', 'Refused / not run', '#94a3b8'],
+];
+function stacks(rows) {
+  return SERIES.map(function(s) {
+    return { label: s[1], data: rows.map(function(r) { return r[s[0]]; }), backgroundColor: s[2], borderRadius: 3 };
+  });
+}
+
 const outcomes = DATA.outcomes;
 new Chart(document.getElementById('chartOutcomes'), {
   type: 'doughnut',
   data: {
-    labels: ['Applied', 'Discarded', 'Pending', 'Failed', 'Refused'],
+    labels: SERIES.map(function(s) { return s[1]; }),
     datasets: [{
-      data: [outcomes.applied, outcomes.discarded, outcomes.pending, outcomes.failed, outcomes.refused],
-      backgroundColor: ['#22c55e', '#ef4444', '#f59e0b', '#6366f1', '#94a3b8'],
+      data: SERIES.map(function(s) { return outcomes[s[0]]; }),
+      backgroundColor: SERIES.map(function(s) { return s[2]; }),
       borderWidth: 2,
       borderColor: '#1e2433',
     }]
@@ -472,11 +460,8 @@ const providers = DATA.by_provider;
 new Chart(document.getElementById('chartProviders'), {
   type: 'bar',
   data: {
-    labels: providers.map(function(p) { return p.provider; }),
-    datasets: [
-      { label: 'OK', data: providers.map(function(p) { return p.ok; }), backgroundColor: '#22c55e', borderRadius: 3 },
-      { label: 'Failed', data: providers.map(function(p) { return p.failed; }), backgroundColor: '#ef4444', borderRadius: 3 },
-    ]
+    labels: providers.map(function(p) { return p.provider === 'none' ? 'no provider succeeded' : p.provider; }),
+    datasets: stacks(providers)
   },
   options: {
     scales: { x: { stacked: true }, y: { stacked: true, beginAtZero: true } },
@@ -489,8 +474,8 @@ new Chart(document.getElementById('chartTokens'), {
   data: {
     labels: providers.map(function(p) { return p.provider; }),
     datasets: [
-      { label: 'In', data: providers.map(function(p) { return p.tokens_in; }), backgroundColor: '#7dd3fc', borderRadius: 3 },
-      { label: 'Out', data: providers.map(function(p) { return p.tokens_out; }), backgroundColor: '#a78bfa', borderRadius: 3 },
+      { label: 'Sent', data: providers.map(function(p) { return p.tokens_in; }), backgroundColor: '#7dd3fc', borderRadius: 3 },
+      { label: 'Received', data: providers.map(function(p) { return p.tokens_out; }), backgroundColor: '#a78bfa', borderRadius: 3 },
     ]
   },
   options: {
@@ -510,7 +495,7 @@ new Chart(document.getElementById('chartTimeline'), {
       borderColor: '#7dd3fc',
       backgroundColor: 'rgba(125,211,252,0.12)',
       fill: true,
-      tension: 0.35,
+      tension: 0,
       pointRadius: 4,
       pointBackgroundColor: '#7dd3fc',
     }]
@@ -526,12 +511,7 @@ new Chart(document.getElementById('chartTaskTypes'), {
   type: 'bar',
   data: {
     labels: byTask.map(function(t) { return t.task; }),
-    datasets: [
-      { label: 'Applied', data: byTask.map(function(t) { return t.applied; }), backgroundColor: '#22c55e', borderRadius: 3 },
-      { label: 'Discarded', data: byTask.map(function(t) { return t.discarded; }), backgroundColor: '#ef4444', borderRadius: 3 },
-      { label: 'Pending', data: byTask.map(function(t) { return t.pending; }), backgroundColor: '#f59e0b', borderRadius: 3 },
-      { label: 'Failed', data: byTask.map(function(t) { return t.failed; }), backgroundColor: '#6366f1', borderRadius: 3 },
-    ]
+    datasets: stacks(byTask)
   },
   options: {
     scales: { x: { stacked: true }, y: { stacked: true, beginAtZero: true } },

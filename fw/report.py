@@ -12,6 +12,28 @@ from fw.config import PROJECT_ROOT
 _ADVISORY_TASKS = frozenset({"advise", "critique", "devils_advocate"})
 
 
+OUTCOMES = ("applied", "discarded", "pending", "advice", "failed", "refused")
+
+
+def task_of(data: dict, run_id: str) -> str:
+    """Task type of a run record (run_id is <timestamp>_<task_type>)."""
+    return data.get("task_type") or run_id.partition("_")[2] or "unknown"
+
+
+def outcome_of(data: dict, run_id: str) -> str:
+    """Exactly one of OUTCOMES, so that every breakdown sums to the total."""
+    status = data.get("status", "")
+    if status == "failed":
+        return "failed"
+    if status != "ok":
+        return "refused"
+    if data.get("advisory") or task_of(data, run_id) in _ADVISORY_TASKS:
+        return "advice"  # never reviewed, so neither kept nor pending
+    if data.get("applied_at") or data.get("accepted_at"):
+        return "applied"  # includes accepted text outputs
+    return "discarded" if data.get("discarded_at") else "pending"
+
+
 @dataclass
 class ProviderStats:
     provider: str

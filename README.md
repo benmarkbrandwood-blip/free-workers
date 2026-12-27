@@ -40,8 +40,12 @@ claude mcp add --scope user free-workers -- "$(which fw-mcp)"
 ```
 
 Config, keys and run state live in `~/.free-workers` (set `FW_HOME` to move
-them). Without `fw init`, built-in defaults are used with the CLI agents turned
-off, because they can train on your data until you opt out.
+them). The CLI agents start turned off, because they can train on your data until
+you opt out. After opting out, set `enabled = true` for that agent in
+`~/.free-workers/config/providers.toml`.
+
+If you ran `fw init` with 0.1.14, it turned the CLI agents on: set
+`enabled = false` for any you have not opted out of.
 
 Or to develop from source (Python 3.10+ required):
 

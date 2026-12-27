@@ -49,3 +49,17 @@ def test_list_shaped_error_body_is_a_provider_error(monkeypatch):
 
     with pytest.raises(ProviderError, match="API key not valid"):
         client.chat([])
+
+
+def test_init_writes_cli_agents_disabled(tmp_path, monkeypatch):
+    bundled = tmp_path / "bundled"
+    bundled.mkdir()
+    for name in ("providers.toml", "policy.toml"):
+        (bundled / name).write_text((PROJECT_ROOT / "config" / name).read_text())
+    monkeypatch.setattr(config, "BUNDLED_DIR", bundled)
+
+    config.init_home(tmp_path / "home")
+    providers = config.load_providers(tmp_path / "home" / "config")
+
+    assert providers["groq"]["enabled"]
+    assert not any(c["enabled"] for c in providers.values() if c["kind"] == "cli")
